@@ -22,6 +22,7 @@ from pad.storage import decrypt_file, load_embedding, read_json_encrypted
 from pad.structures import FrameData
 from pad.synthetic import embedding_with_similarity, synthetic_face
 from pad.verifier import ChallengeVerifier
+from pad.features import l2_normalize
 from test_session import Actor, ConstClassifier
 
 FPS = 30.0
@@ -65,7 +66,14 @@ def make_client(tmp_path, score=0.1, key=None):
     pipeline = FakePipeline(Actor())
     service = PadService(pipeline, manager, tmp_path / "data", key)
     pipeline.service = service
+    service.trust_client_time = True   # час кадру задає тест
+    enroll_actor(service)
     return TestClient(create_app(service)), service
+
+
+def enroll_actor(service, person_id: str = "P01") -> None:
+    """Еталон синтетичного користувача: без еталона сеанс верифікації не створюється."""
+    service.memory_enrolled[person_id] = service.pipeline.actor.enrolled
 
 
 def frame_message(t: float, payload: bytes = JPEG) -> bytes:
@@ -135,7 +143,7 @@ def test_verify_session_over_websocket(tmp_path):
     r = client.post("/api/sessions", json={"claimed_person_id": "P01"})
     assert r.status_code == 200
     s = r.json()
-    assert s["code"].startswith("VS-") and s["state"] == "created" and s["enrolled"] is None
+    assert s["code"].startswith("VS-") and s["state"] == "created" and s["enrolled"] == "memory"
 
     replies = run_session(client, s["id"])
     states = [x["session"]["state"] for x in replies]
@@ -235,7 +243,47 @@ def test_encrypted_enrollment_without_key_is_locked(tmp_path):
     assert client.post("/api/participants/T01/image", content=jpeg).json() == {"person_id": "T01",
                                                                                "stored": "encrypted"}
     client2, _ = make_client(tmp_path, key=None)
-    assert client2.post("/api/sessions", json={"claimed_person_id": "T01"}).json()["enrolled"] == "locked"
+    r = client2.post("/api/sessions", json={"claimed_person_id": "T01"})
+    assert r.status_code == 409 and "PAD_DATASET_KEY" in r.json()["detail"]
+
+
+def test_verification_requires_enrolled_person(tmp_path):
+    """Без еталона заявленої особи сеанс не створюється: s_enr не можна підміняти на s_ref."""
+    client, service = make_client(tmp_path, score=0.0)
+    r = client.post("/api/sessions", json={"claimed_person_id": "P99"})
+    assert r.status_code == 404 and "не зареєстровано" in r.json()["detail"]
+    assert service.sessions == {}
+
+
+def test_verification_rejects_other_person(tmp_path):
+    """Жива людина під чужим псевдонімом: класифікатор атак мовчить, але перевірка 1:1 не проходить."""
+    client, service = make_client(tmp_path, score=0.0)
+    service.memory_enrolled["P02"] = l2_normalize(np.random.default_rng(7).normal(size=128))
+    sid = client.post("/api/sessions", json={"claimed_person_id": "P02"}).json()["id"]
+    final = run_session(client, sid)[-1]["session"]
+    assert final["state"] == "failed"
+    expl = final["decision"]["explanation"]
+    assert expl["reason"] == "identity_mismatch" and expl["identity_similarity"] < 0.5
+    assert final["challenges"] == []          # до викликів справа не дійшла
+
+
+def test_session_time_is_measured_by_server(tmp_path):
+    """Мітка часу з браузера не керує сеансом: «заморожений» час клієнта не зупиняє відлік."""
+    client, service = make_client(tmp_path)
+    service.trust_client_time = False
+    ticks = iter(100.0 + i / FPS for i in range(10_000))
+    service.clock = lambda: next(ticks)
+    sid = client.post("/api/sessions", json={"claimed_person_id": "P01"}).json()["id"]
+    with client.websocket_connect("/ws/stream") as ws:
+        ws.send_text(json.dumps({"cmd": "attach", "session_id": sid}))
+        ws.receive_text()
+        for _ in range(3000):
+            ws.send_bytes(frame_message(5.0))          # клієнт щоразу надсилає ту саму мітку
+            reply = strict_json(ws.receive_text())
+            if reply["session"]["state"] in ("bona_fide", "attack", "failed"):
+                break
+    assert reply["session"]["state"] == "bona_fide"
+    assert 100.0 < reply["t"] and reply["session"]["decision"]["explanation"]["duration_s"] > 5.0
 
 
 def test_enroll_from_image(tmp_path):

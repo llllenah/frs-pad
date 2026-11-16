@@ -1,7 +1,9 @@
 """Набір ознак викликів: читання і запис CSV, побудова з записаних сеансів.
 
 Один рядок CSV – один виконаний виклик: учасник (псевдонім), ідентифікатор
-сеансу, мітка (1 – атака), вид атаки, тип виклику та 26 ознак. Ознаки
+сеансу, мітка (1 – атака), вид атаки, тип виклику, позначка decided (виклик
+належить останній спробі, у якій виконано всі виклики, – саме за такою спробою
+живий сеанс формує рішення) та 26 ознак. Ознаки
 обчислюються заново з рядів s_ref(t), s_enr(t), збережених у session.json,
 тому після зміни коду ознак достатньо ще раз запустити build_dataset.py.
 Записи читаються і зашифрованими (session.json.enc, ключ з PAD_DATASET_KEY),
@@ -18,7 +20,8 @@ import numpy as np
 from .features import FEATURE_NAMES, DriftFeatureExtractor, InsufficientDataError
 from .storage import SUFFIX, read_json
 
-META_COLUMNS = ["subject", "session_uid", "label", "pai_species", "target", "challenge_type", "order", "attempt"]
+META_COLUMNS = ["subject", "session_uid", "label", "pai_species", "target", "challenge_type", "order", "attempt",
+                "decided"]
 
 
 def write_csv(rows: list[dict], path: str | Path) -> None:
@@ -29,7 +32,7 @@ def write_csv(rows: list[dict], path: str | Path) -> None:
         w = csv.DictWriter(fh, fieldnames=META_COLUMNS + FEATURE_NAMES, extrasaction="ignore")
         w.writeheader()
         for r in rows:
-            w.writerow({"attempt": 1, **r})
+            w.writerow({"attempt": 1, "decided": 1, **r})
 
 
 def read_csv(path: str | Path) -> list[dict]:
@@ -38,6 +41,9 @@ def read_csv(path: str | Path) -> list[dict]:
         rows = list(csv.DictReader(fh))
     for r in rows:
         r["label"] = int(r["label"])
+        # decided: виклик належить спробі, за якою сеанс отримав рішення (а не «не пройдено»);
+        # у файлах, збудованих до появи стовпця, його немає – тоді None
+        r["decided"] = int(r["decided"]) if r.get("decided") not in (None, "") else None
         for name in FEATURE_NAMES:
             r[name] = float(r[name])
     return rows
@@ -53,6 +59,7 @@ def to_arrays(rows: list[dict]) -> dict[str, np.ndarray]:
         "species": np.array([r.get("pai_species") or "" for r in rows]),
         "target": np.array([r.get("target") or "" for r in rows]),
         "challenge_type": np.array([r["challenge_type"] for r in rows]),
+        "decided": np.array([1 if r.get("decided") is None else int(r["decided"]) for r in rows], dtype=int),
     }
 
 
@@ -74,7 +81,14 @@ def rows_from_recording(path: str | Path, extractor: DriftFeatureExtractor | Non
     label = 1 if meta["presentation_type"] == "attack" else 0
     uid = Path(path).parent.name
     rows = []
-    for attempt, challenges in enumerate(expl.get("attempts", []), start=1):
+    attempts = expl.get("attempts", [])
+    # Наживо рішення формується лише за викликами останньої спроби і лише якщо всі її виклики
+    # виконано (SessionManager.decide); сеанс з рішенням «failed» класифікатор не оцінює.
+    # Офлайн-записи (decision = offline) мають одну спробу без повторів, тому для них decided = 1
+    # лише тоді, коли виконано всі виклики цієї спроби.
+    passed = dec.get("decision") != "failed"
+    for attempt, challenges in enumerate(attempts, start=1):
+        complete = bool(challenges) and all(ch.get("performed") for ch in challenges)
         for order, ch in enumerate(challenges):
             if not ch.get("performed") or ch.get("t_start") is None or ch.get("t_end") is None:
                 continue
@@ -86,6 +100,7 @@ def rows_from_recording(path: str | Path, extractor: DriftFeatureExtractor | Non
                          "pai_species": meta.get("swap_tool", "") if label else "",
                          "target": meta.get("target_face", "") if label else "",
                          "challenge_type": ch["challenge_type"], "order": order, "attempt": attempt,
+                         "decided": int(passed and complete and attempt == len(attempts)),
                          **dict(zip(FEATURE_NAMES, map(float, fv.values)))})
     return rows
 

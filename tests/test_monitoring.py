@@ -17,7 +17,7 @@ from pad.identify import FaceGallery, MonitorSettings
 from pad.runtime import load_config
 from pad.storage import save_embedding
 from pad.synthetic import embedding_with_similarity
-from test_server import TIMINGS, frame_message, make_client, run_session, strict_json
+from test_server import enroll_actor, TIMINGS, frame_message, make_client, run_session, strict_json
 
 
 def people(n, seed=0):
@@ -123,6 +123,7 @@ class Scene:
 
 def monitor_client(tmp_path, key=None, **monitoring):
     client, service = make_client(tmp_path, key=key)
+    service.memory_enrolled.clear()   # базу осіб для моніторингу кожен тест формує сам
     scene = Scene()
     service.pipeline.faces = scene.faces
     service.monitor = MonitorSettings.from_dict({"confirm_frames": 3, **monitoring})
@@ -239,6 +240,7 @@ def test_enrolled_during_monitoring_is_found(tmp_path):
 
 def test_monitor_and_verify_session_share_the_stream(tmp_path):
     client, service, scene = monitor_client(tmp_path)
+    enroll_actor(service)
     sid = client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}).json()["id"]
     with client.websocket_connect("/ws/stream") as ws:
         ws.send_text(json.dumps({"cmd": "attach", "session_id": sid}))

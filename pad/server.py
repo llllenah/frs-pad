@@ -384,6 +384,11 @@ class PadService:
         self.enrolled_dir = self.data_dir / "enrolled"
         self.recordings_dir = self.data_dir / "recordings"
         self.key = key
+        # Час кадру відлічує сервер: мітці з браузера довіряти не можна, бо нею можна розтягнути
+        # обмеження тривалості виклику і сеансу. trust_client_time = True – лише для тестів і
+        # відтворення записаних послідовностей, де час задає джерело кадрів.
+        self.trust_client_time = False
+        self.clock = time.monotonic
         self.classifier_path = str(classifier_path) if classifier_path else None
         self.memory_enrolled: dict[str, np.ndarray] = {}
         self.memory_times: dict[str, str] = {}          # коли еталон зареєстровано через сервер
@@ -613,7 +618,17 @@ class PadService:
 
         with self.lock:
             enrolled, source = self.load_enrolled(claimed)
-            s = manager.start_session(claimed, req.operator_id, enrolled)
+            identity_threshold = None
+            if req.mode == "verify":
+                # верифікація 1:1 неможлива без еталона: інакше s_enr = s_ref і будь-яка жива людина
+                # під незареєстрованим псевдонімом отримала б «справжнє подання»
+                if source == "locked":
+                    raise HTTPException(409, f"еталон {claimed} зашифровано: задайте PAD_DATASET_KEY "
+                                             "і перезапустіть сервер")
+                if enrolled is None:
+                    raise HTTPException(404, f"особу {claimed} не зареєстровано: спершу додайте еталон")
+                identity_threshold = self.gallery.threshold
+            s = manager.start_session(claimed, req.operator_id, enrolled, identity_threshold)
             code = f"{'VS' if req.mode == 'verify' else 'RS'}-{datetime.now():%Y-%m-%d}-{s.id:04d}"
             live = LiveSession(manager, s, req.mode, code, source, metadata, origin=req.origin)
             if req.mode == "record":
@@ -818,6 +833,8 @@ class PadService:
         if frame is None:
             return {"type": "frame_error", "message": "кадр не розпізнано (очікується JPEG)"}
         self.last_frame_at = time.time()
+        if not self.trust_client_time or not np.isfinite(t):
+            t = self.clock()
         if conn.monitor:
             with self.lock:
                 return jsonable(self._monitor_frame(conn, t, frame))
@@ -1166,6 +1183,10 @@ class PadService:
             log.info("перегляд %s: %d кадрів у пам'яті", uid, len(data.frames))
             return data
 
+    def is_memory_review(self, uid: str) -> bool:
+        with self.lock:
+            return uid in self.memory_reviews
+
     def review_session(self, uid: str) -> dict:
         mem = self._memory_review(uid)
         if mem is not None:
@@ -1402,6 +1423,8 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         user: User | None = request.state.user
         if req.mode == "record" and user is not None and user.role != "admin":
             raise HTTPException(403, "запис набору даних доступний лише адміністратору")
+        if user is not None:
+            req.operator_id = user.email   # оператора визначає вхід до системи, а не тіло запиту
         return service.create_session(req)
 
     @app.get("/api/sessions/{session_id}")
@@ -1476,12 +1499,20 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             jpeg = service.incident_snapshot(event_id)
         return Response(jpeg, media_type="image/jpeg", headers=NO_STORE)
 
+    def review_allowed(request: Request, uid: str) -> None:
+        """Сеанси верифікації з пам'яті бачить і оператор, записи набору даних – лише адміністратор."""
+        user: User | None = request.state.user
+        if user is not None and user.role != "admin" and not service.is_memory_review(uid):
+            raise HTTPException(403, "перегляд записів набору даних доступний лише адміністратору")
+
     @app.get("/api/review/{uid}")
-    def get_review(uid: str):
+    def get_review(uid: str, request: Request):
+        review_allowed(request, uid)
         return service.review_session(uid)
 
     @app.get("/api/review/{uid}/frame/{index}.jpg")
-    def get_review_frame(uid: str, index: int):
+    def get_review_frame(uid: str, index: int, request: Request):
+        review_allowed(request, uid)
         return Response(service.review_frame(uid, index), media_type="image/jpeg", headers=NO_STORE)
 
     @app.websocket("/ws/stream")
