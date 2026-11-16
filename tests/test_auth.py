@@ -51,6 +51,8 @@ def make_app(tmp_path, auth):
     pipeline = FakePipeline(Actor())
     service = PadService(pipeline, manager, tmp_path / "data", None)
     pipeline.service = service
+    service.trust_client_time = True
+    service.memory_enrolled["P01"] = pipeline.actor.enrolled  # верифікація потребує еталона
     return TestClient(create_app(service, auth=auth)), service
 
 
@@ -231,7 +233,14 @@ def test_operator_cannot_change_data(tmp_path, auth):
     ]
     assert [r.status_code for r in denied] == [403] * len(denied)
     assert service.manager.settings.threshold != 0.9
-    assert client.post("/api/sessions", json={"claimed_person_id": "P01"}).status_code != 403
+    created = client.post("/api/sessions", json={"claimed_person_id": "P01", "operator_id": "хтось інший"})
+    assert created.status_code == 200
+    # оператора в журналі сеансу визначає вхід до системи, а не тіло запиту
+    assert service.sessions[created.json()["id"]].session.operator_id == OPERATOR
+    # записи набору даних (розшифровані кадри) оператору недоступні навіть за відомим ідентифікатором
+    uid = "P01_attack_20261026_065332_s01"
+    assert client.get(f"/api/review/{uid}").status_code == 403
+    assert client.get(f"/api/review/{uid}/frame/0.jpg").status_code == 403
 
 
 def test_admin_manages_users_and_actions_are_audited(tmp_path, auth):

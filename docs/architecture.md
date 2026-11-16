@@ -7,7 +7,7 @@
 
 | Клас з рисунка 3.10 | Файл | Що робить |
 |---|---|---|
-| `ChallengeGenerator`, `Challenge`, `OcclusionChallenge`, `HeadTurnChallenge`, `HandSwipeChallenge` | `pad/challenges.py` | випадкові виклики через `secrets.SystemRandom`, 5 типів, без двох однакових поспіль, 3 за замовчуванням |
+| `ChallengeGenerator`, `Challenge`, `OcclusionChallenge`, `HeadTurnChallenge`, `HandSwipeChallenge` | `pad/challenges.py` | випадкові виклики через `secrets.SystemRandom`, 5 типів (у `configs/pad.yaml` увімкнено 4, без «провести рукою»), без двох однакових поспіль, 3 за замовчуванням |
 | `ChallengeVerifier` | `pad/verifier.py` | MediaPipe Hands і Face Mesh; частка перекриття через опуклі оболонки (≥ 0,4 протягом 5 кадрів поспіль), yaw за `cv2.solvePnP` по 6 точках (\|yaw\| ≥ 30°), перетин середньої лінії обличчя центром кисті |
 | `DriftFeatureExtractor`, `FeatureVector` | `pad/features.py` | s_ref, s_enr, вікна «до» 1 с, «під час» до 5 с, «після» 1,5 с; мінімум, середнє, дисперсія, найбільший стрибок і час відновлення – 26 ознак |
 | `AttackClassifier`, `ThresholdClassifier`, `LogisticClassifier` | `pad/classifiers.py` | поріг на мінімумі s_ref і логістична регресія (StandardScaler + L2, `class_weight='balanced'`); оцінка сеансу – максимум оцінок викликів |

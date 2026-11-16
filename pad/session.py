@@ -33,6 +33,7 @@ FAILURE_TEXT = {
     "timeout": "перевищено тривалість сеансу",
     "no_face": "обличчя не виявлено",
     "not_performed": "виклики не виконано",
+    "identity_mismatch": "обличчя не відповідає заявленій особі",
     "error": "збій модуля виявлення атак",
 }
 
@@ -41,11 +42,14 @@ class VerificationSession:
     """Стан одного сеансу верифікації."""
 
     def __init__(self, session_id: int, claimed_person_id, operator_id,
-                 enrolled: np.ndarray | None):
+                 enrolled: np.ndarray | None, identity_threshold: float | None = None):
         self.id = session_id
         self.claimed_person_id = claimed_person_id
         self.operator_id = operator_id
         self.enrolled = l2_normalize(enrolled) if enrolled is not None else None
+        # перевірка 1:1: найменша подібність еталона сеансу до еталона з бази (None – не перевіряється)
+        self.identity_threshold = identity_threshold
+        self.identity_similarity: float | None = None
         self.attempt_no = 1
         self.state = SessionState.CREATED
         self.reference: np.ndarray | None = None
@@ -95,9 +99,18 @@ class SessionManager:
     # ----- публічний інтерфейс (рисунок 3.10) -----
 
     def start_session(self, person_id, operator_id=None,
-                      enrolled_embedding: np.ndarray | None = None) -> VerificationSession:
-        """Створює сеанс для заявленої особи. Перший кадр запускає фіксацію еталона."""
-        s = VerificationSession(next(self._ids), person_id, operator_id, enrolled_embedding)
+                      enrolled_embedding: np.ndarray | None = None,
+                      identity_threshold: float | None = None) -> VerificationSession:
+        """Створює сеанс для заявленої особи. Перший кадр запускає фіксацію еталона.
+
+        Якщо задано identity_threshold, після фіксації еталона сеансу перевіряється, що обличчя
+        в кадрі відповідає заявленій особі (верифікація 1:1); без еталона з бази такий сеанс
+        не створюється, бо перевіряти нема з чим.
+        """
+        if identity_threshold is not None and enrolled_embedding is None:
+            raise ValueError("для перевірки 1:1 потрібен еталон заявленої особи")
+        s = VerificationSession(next(self._ids), person_id, operator_id, enrolled_embedding,
+                                identity_threshold)
         self.sessions[s.id] = s
         return s
 
@@ -216,6 +229,11 @@ class SessionManager:
                 s._ref_buffer.append((t, frame.embedding, frame.det_score))
             elapsed = t - s.t_state
             if elapsed >= st.reference_s and self._fix_reference(s, t):
+                if s.identity_threshold is not None:
+                    s.identity_similarity = self.features.similarity(s.reference, s.enrolled)
+                    if s.identity_similarity < s.identity_threshold:
+                        self._fail(s, t, "identity_mismatch")
+                        return
                 self._enter(s, SessionState.GENERATING, t)
             elif elapsed >= st.reference_timeout_s:
                 self._fail(s, t, "no_face")
@@ -292,6 +310,8 @@ class SessionManager:
             "claimed_person_id": s.claimed_person_id,
             "operator_id": s.operator_id,
             "attempt_no": s.attempt_no,
+            "identity_similarity": s.identity_similarity,
+            "identity_threshold": s.identity_threshold,
             "model_version": getattr(self.classifier, "version", "unknown"),
             "attempts": s.attempts,
             "decision_latency_ms": s.decision_latency_ms,

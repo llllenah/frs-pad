@@ -48,6 +48,17 @@ MODELS = {
 
 AGGREGATE = "max"   # оцінка сеансу з оцінок викликів: max (як у ПЗ) або mean (config: aggregate)
 
+#: Які виклики формують оцінку сеансу (config: session_rule).
+#: all_performed – усі виконані виклики сеансу (так отримано числа пояснювальної записки);
+#: live – лише виклики спроби, у якій виконано всі виклики, як у живому SessionManager.decide;
+#: сеанси без такої спроби наживо закінчуються «не пройдено» і в APCER/BPCER не входять.
+SESSION_RULE = "all_performed"
+
+
+def scored(data: dict, idx: np.ndarray) -> np.ndarray:
+    """Індекси викликів з idx, які входять в оцінку сеансу за правилом SESSION_RULE."""
+    return idx[data["decided"][idx] == 1] if SESSION_RULE == "live" else idx
+
 
 def session_scores(challenge_scores: np.ndarray, sessions: np.ndarray) -> dict[str, float]:
     """Оцінка сеансу – максимум (або середнє, aggregate: mean) оцінок його викликів."""
@@ -80,7 +91,7 @@ def oof_threshold(make, data: dict, idx: np.ndarray, target: float) -> float:
             if len(np.unique(data["y"][tr])) < 2:
                 continue
             scores[te] = make().fit(data["X"][tr], data["y"][tr]).predict_batch(data["X"][te])
-    ok = idx[np.isfinite(scores[idx])]
+    ok = scored(data, idx[np.isfinite(scores[idx])])
     sess = session_scores(scores[ok], data["session"][ok])
     table = session_table(data)
     keys = list(sess)
@@ -104,7 +115,8 @@ def loso(data: dict, name: str, cfg: dict) -> dict:
         tau = oof_threshold(make, data, tr, target)
         model = make().fit(data["X"][tr], data["y"][tr])
         ch_scores[te] = model.predict_batch(data["X"][te])
-        sess = session_scores(ch_scores[te], data["session"][te])
+        te_s = scored(data, te)
+        sess = session_scores(ch_scores[te_s], data["session"][te_s])
         fold_rows = []
         for s, score in sess.items():
             row = {"subject": subj, "session_uid": s, "label": table[s]["label"],
@@ -126,7 +138,14 @@ def loso(data: dict, name: str, cfg: dict) -> dict:
         "operating_point": {**op, "note": f"порогу τ кожного фолду відповідає BPCER <= {target} на валідації"},
         "bpcer20": pooled["bpcer20"], "eer": pooled["eer"], "auc": pooled["auc"],
         "n_bona_fide": pooled["n_bona_fide"], "n_attack": pooled["n_attack"],
+        "session_rule": SESSION_RULE,
     }
+    if SESSION_RULE == "live":
+        # сеанси, які є в наборі, але не мають спроби з усіма виконаними викликами: наживо – «не пройдено»
+        done = {r["session_uid"] for r in sess_rows}
+        left = {s: v["label"] for s, v in table.items() if s not in done}
+        session_metrics["not_decided"] = {"bona_fide": sum(1 for v in left.values() if v == 0),
+                                          "attack": sum(1 for v in left.values() if v == 1)}
     ok = np.isfinite(ch_scores)
     challenge = evaluate(ch_scores[ok], data["y"][ok], threshold=0.5, species=data["species"][ok])
     per_type = {}
@@ -220,8 +239,13 @@ def main() -> int:
           f"учасників {n_subj}")
 
     model_cfg = {**cfg.get("model", {}), "seed": seed, "target_bpcer": cfg.get("target_bpcer", 0.05)}
-    global AGGREGATE
+    global AGGREGATE, SESSION_RULE
     AGGREGATE = cfg.get("aggregate", "max")
+    SESSION_RULE = cfg.get("session_rule", "all_performed")
+    if SESSION_RULE not in ("all_performed", "live"):
+        sys.exit("session_rule має бути all_performed або live")
+    if SESSION_RULE == "live" and not args.synthetic and any(r.get("decided") is None for r in rows):
+        sys.exit("у CSV немає стовпця decided: перебудуйте набір (scripts/build_dataset.py)")
     if cfg.get("features"):
         # підмножина ознак за префіксами, наприклад [s_ref_] – лише дрейф відносно еталона сеансу,
         # без порівняння з еталоном заявленої особи (s_enr), який перевіряє розпізнавання облич

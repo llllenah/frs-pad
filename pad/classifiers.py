@@ -26,6 +26,7 @@ class AttackClassifier(ABC):
 
     kind = ""
     version = "untrained"
+    recommended_threshold: float | None = None   # поріг, підібраний під час навчання (scripts/train.py)
 
     @abstractmethod
     def predict_batch(self, X: np.ndarray) -> np.ndarray:
@@ -97,6 +98,7 @@ class ThresholdClassifier(AttackClassifier):
     def from_dict(cls, d: dict) -> "ThresholdClassifier":
         obj = cls(d["feature"], d["threshold"], d["scale"], d.get("names"))
         obj.version = d.get("version", obj.version)
+        obj.recommended_threshold = d.get("recommended_threshold")
         return obj
 
 
@@ -163,6 +165,7 @@ class LogisticClassifier(AttackClassifier):
         obj.scale_ = np.array(d.get("scale", np.ones_like(obj.weights)))
         obj.coef_std_ = np.array(d.get("coef_std", obj.weights * obj.scale_))
         obj.version = d.get("version", obj.version)
+        obj.recommended_threshold = d.get("recommended_threshold")
         return obj
 
     def export_onnx(self, path: str | Path) -> None:

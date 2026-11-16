@@ -40,7 +40,7 @@ const LIGHT_SHORT = { normal: 'норм.', low: 'слабке', bright: 'яск�
 const KNOWN_COLOR = '#16a34a', UNKNOWN_COLOR = '#dc2626';
 const FAIL_REASON = {
   timeout: 'перевищено тривалість сеансу', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
-  error: 'збій модуля',
+  error: 'збій модуля', identity_mismatch: 'обличчя не відповідає заявленій особі',
 };
 const LEVEL_TEXT = { alarm: 'тривога', warn: 'не пройдено', ok: 'підтверджено', info: 'у базі' };
 
@@ -635,7 +635,7 @@ async function refreshParticipants() {
 function renderPersonInfo() {
   const id = $('#v-person').value.trim();
   const p = App.participants.find(x => x.id === id);
-  let text = p ? `еталон: ${STORED_TEXT[p.stored] || p.stored}` : 'еталон не зареєстровано: s_enr = s_ref';
+  let text = p ? `еталон: ${STORED_TEXT[p.stored] || p.stored}` : 'еталон не зареєстровано: спершу додайте особу до бази';
   if (p && p.stored === 'encrypted' && !App.config.encryption.key_set) text = `еталон: ${STORED_TEXT.locked}`;
   $('#v-person-info').textContent = text;
 }
@@ -1139,8 +1139,9 @@ function renderRecord() {
 }
 
 function conditionText(r) {
-  const res = r.resolution ? `${r.resolution.split('x')[1]}p` : '–';
-  return `${LIGHT_SHORT[r.lighting] || r.lighting || '–'} · ${res}`;
+  // значення беруться з анотації запису (зокрема імпортованої від учасника), тому екрануються
+  const res = r.resolution ? `${String(r.resolution).split('x')[1]}p` : '–';
+  return esc(`${LIGHT_SHORT[r.lighting] || r.lighting || '–'} · ${res}`);
 }
 
 function statusCell(r) {
