@@ -313,7 +313,10 @@ def test_incident_journal_unknown_person_with_snapshot(tmp_path):
     img = cv2.imdecode(np.frombuffer(r.content, np.uint8), cv2.IMREAD_COLOR)
     assert img.shape[0] == 112
     assert client.get("/api/incidents/999/snapshot.jpg").status_code == 404
-    assert not (tmp_path / "data").exists()   # знімки лише в пам'яті
+    assert tree(service.data_dir) == ["incidents.jsonl"]
+    rows = [json.loads(line) for line in service.incident_log.read_text(encoding="utf-8").splitlines()]
+    fields = {"id", "time", "date", "kind", "level", "person_id", "similarity", "nearest"}
+    assert rows == [{key: event[key] for key in fields} for event in reversed(events)]
 
 
 def test_snapshots_are_limited(tmp_path):
@@ -358,7 +361,10 @@ def test_verification_result_in_journal_and_review(tmp_path, score, decision, le
     assert len(meta["series"]["t"]) >= len(t)
     r = client.get(f"/api/review/{ev['review']}/frame/{len(t) - 1}.jpg")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
-    assert not (tmp_path / "data").exists()
+    assert tree(service.data_dir) == ["incidents.jsonl"]
+    fields = {"id", "time", "date", "kind", "level", "person_id", "similarity", "decision", "score",
+              "code", "origin", "reason"}
+    assert json.loads(service.incident_log.read_text(encoding="utf-8")) == {key: ev[key] for key in fields}
 
 
 def test_old_verification_frames_are_dropped(tmp_path):
