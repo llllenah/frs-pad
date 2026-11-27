@@ -1878,7 +1878,7 @@ function route() {
     const uid = decodeURIComponent(rv[1]);
     if (Review.uid !== uid) Review.open(uid);
   } else {
-    App.lastHash = location.hash || '#/verify';
+    App.lastHash = `#/${App.view}`;
     if (prev === 'review') Review.close();
   }
   schedule();
