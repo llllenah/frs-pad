@@ -47,6 +47,7 @@ import itertools
 import json
 import logging
 import math
+import os
 import re
 import struct
 import threading
@@ -405,7 +406,8 @@ class PadService:
         self.config_thresholds = {"recognition_threshold": self.monitor.threshold,
                                   "pad_threshold": self.manager.settings.threshold}
         self.events: deque = deque(maxlen=self.monitor.max_events)
-        self._event_ids = itertools.count(1)
+        self.incident_log = self.data_dir / "incidents.jsonl"
+        self._event_ids = itertools.count(self._restore_events() + 1)
         # журнал інцидентів: знімки облич лише в пам'яті сервера, останні MAX_SNAPSHOTS
         self.snapshots: OrderedDict[int, bytes] = OrderedDict()
         # перегляд сеансів: завершені сеанси верифікації з кадрами в пам'яті і підготовлені записи
@@ -959,12 +961,54 @@ class PadService:
                 self.snapshots.popitem(last=False)
         ev = {"id": ev_id, "time": now.strftime("%H:%M:%S"), "date": now.strftime("%Y-%m-%d"), "kind": kind,
               "level": level, "person_id": person_id, "similarity": similarity, **extra}
-        self.events.append(ev)
-        # лічильники за день не обмежені довжиною журналу (у журналі – останні max_events подій)
-        day = self.day_counts.setdefault(ev["date"], {})
-        name = f"pad_{extra.get('decision')}" if kind == "pad" else kind
-        day[name] = day.get(name, 0) + 1
+        self._retain_event(ev)
+        self._append_event(ev)
         return ev
+
+    def _retain_event(self, event: dict) -> None:
+        self.events.append(event)
+        # Підсумок дня враховує також події, які вже вийшли з обмеженого журналу в пам'яті.
+        day = self.day_counts.setdefault(event["date"], {})
+        kind = event["kind"]
+        name = f"pad_{event.get('decision')}" if kind == "pad" else kind
+        day[name] = day.get(name, 0) + 1
+
+    def _restore_events(self) -> int:
+        last_id = 0
+        try:
+            with self.incident_log.open("rb") as journal:
+                for line in journal:
+                    try:
+                        event = json.loads(line)
+                    except ValueError:
+                        continue
+                    if (not isinstance(event, dict) or type(event.get("id")) is not int
+                            or event["id"] <= last_id
+                            or not all(isinstance(event.get(key), str)
+                                       for key in ("date", "time", "kind", "level"))):
+                        continue
+                    self._retain_event(event)
+                    last_id = event["id"]
+        except FileNotFoundError:
+            pass
+        except OSError:
+            log.exception("не вдалося прочитати журнал інцидентів")
+        return last_id
+
+    def _append_event(self, event: dict) -> None:
+        # Посилання на кадри перегляду дійсне лише в межах поточного процесу.
+        metadata = {key: value for key, value in event.items() if key != "review"}
+        line = (json.dumps(jsonable(metadata), ensure_ascii=False) + "\n").encode("utf-8")
+        try:
+            self.data_dir.mkdir(parents=True, exist_ok=True)
+            with open(self.incident_log, "a+b", opener=lambda path, flags: os.open(path, flags, 0o600)) as journal:
+                if journal.seek(0, os.SEEK_END):
+                    journal.seek(-1, os.SEEK_END)
+                    if journal.read(1) != b"\n":
+                        line = b"\n" + line
+                journal.write(line)
+        except OSError:
+            log.exception("не вдалося записати інцидент %s", event["id"])
 
     def incidents(self, limit: int | None = None) -> list[dict]:
         """Журнал інцидентів, найновіші першими; snapshot – чи є знімок у пам'яті,
