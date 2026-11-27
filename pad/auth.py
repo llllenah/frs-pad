@@ -55,6 +55,7 @@ class User:
     password_hash: str
     active: bool = True
     created: str = ""
+    google_sub: str | None = None
 
     def public(self) -> dict:
         """Дані для інтерфейсу – без хешу пароля."""
@@ -168,6 +169,24 @@ class UserStore:
         stored = user.password_hash.encode("ascii") if user else self._dummy
         ok = bcrypt.checkpw((password or "").encode("utf-8")[:72], stored)
         return user if ok and user is not None else None
+
+    def bind_google(self, email: str, subject: str) -> User:
+        """Зіставляє перевірену Google-адресу з активним локальним записом і закріплює `sub`."""
+        key = normalize_email(email)
+        with self.lock:
+            user = self.users.get(key)
+            if user is None or not user.active or user.google_sub not in (None, subject):
+                raise AuthError("вхід через Google недоступний для цього облікового запису", 403)
+            if user.google_sub is None:
+                if any(other.google_sub == subject for other in self.users.values()):
+                    raise AuthError("вхід через Google недоступний для цього облікового запису", 403)
+                user.google_sub = subject
+                try:
+                    self._save()
+                except OSError:
+                    user.google_sub = None
+                    raise
+            return user
 
 
 class Auth:

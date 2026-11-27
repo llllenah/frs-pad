@@ -29,9 +29,10 @@ REST:
     GET  /api/review/{uid}               перегляд сеансу: ряди, виклики, рішення, мітки часу кадрів
     GET  /api/review/{uid}/frame/{i}.jpg кадр i сеансу (відео розшифровується лише в пам'яті)
     POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me   вхід, вихід, поточний користувач
+    GET /api/auth/providers, /api/auth/google/start і /api/auth/google/callback   вхід через Google
     GET  /api/users, POST /api/users, PATCH /api/users/{email}      облікові записи (адміністратор)
     GET  /api/audit                      журнал аудиту змін (адміністратор)
-Усі /api/* і /ws/stream, крім входу і виходу, потребують JWT (cookie або Authorization: Bearer);
+Усі /api/* і /ws/stream, крім входу, виходу й переліку способів входу, потребують JWT (cookie або Authorization: Bearer);
 зміна бази осіб, налаштувань, облікових записів і запис набору даних – лише для адміністратора.
 WebSocket /ws/stream:
     текст {"cmd": "attach", "session_id": 1} – наступні кадри йдуть у сеанс;
@@ -60,10 +61,11 @@ from pathlib import Path
 from typing import Literal
 
 import cv2
+import httpx
 import numpy as np
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -71,6 +73,7 @@ from .app import STATE_TEXT, RunStats, _json_default
 from .auth import Auth, AuthError, User, utc_expiry
 from .classifiers import session_score
 from .features import FEATURE_NAMES
+from .google_auth import CALLBACK_PATH, FLOW_COOKIE, FLOW_TTL_S, GoogleLogin, GoogleLoginDenied
 from .identify import FaceGallery, MonitorSettings
 from .pipeline import enroll_embedding
 from .review import UID_RE, ReviewData, ReviewError, SessionRef, build_meta, encode_frame, find_sessions, prepare
@@ -1293,8 +1296,8 @@ def local_hosts(host: str, port: int, extra: list[str] | tuple = ()) -> set[str]
 # ----- автентифікація і ролі -----
 
 TOKEN_COOKIE = "frs_token"
-#: запити без токена: вхід і вихід (сторінка і /static – теж без токена, форма входу в них)
-PUBLIC_API = {"/api/auth/login", "/api/auth/logout"}
+#: запити без токена: вхід, вихід і доступні способи входу
+PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/providers", "/api/auth/google/start", CALLBACK_PATH}
 
 
 def request_token(headers, cookies) -> str | None:
@@ -1331,6 +1334,12 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     app.state.service = service
     app.state.auth = auth
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+    google = GoogleLogin.from_env() if auth is not None else None
+    google_origin = google.redirect_uri.removesuffix(CALLBACK_PATH).lower() if google else None
+    google_secure = secure_cookies or bool(google_origin and google_origin.startswith("https://"))
+    # Префікс __Host- забороняє піддоменам встановити cookie для OAuth-переходу.
+    flow_cookie = f"__Host-{FLOW_COOKIE}" if google_secure else FLOW_COOKIE
+    flow_path = "/" if google_secure else CALLBACK_PATH
 
     def host_ok(host: str) -> bool:
         return allowed_hosts is None or host.lower() in allowed_hosts
@@ -1379,6 +1388,54 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
 
     # ----- вхід і облікові записи -----
 
+    def google_origin_ok(request: Request) -> bool:
+        return google_origin == f'{request.url.scheme}://{request.headers.get("host", "").lower()}'
+
+    def google_redirect(location: str) -> RedirectResponse:
+        return RedirectResponse(location, status_code=303, headers={"Cache-Control": "no-store"})
+
+    def set_session_cookie(response: Response, token: str, secure: bool, max_age: int | None = None) -> None:
+        response.set_cookie(TOKEN_COOKIE, token, max_age=max_age, path="/",
+                            httponly=True, samesite="strict", secure=secure)
+
+    @app.get("/api/auth/providers")
+    def auth_providers(request: Request):
+        return JSONResponse({"google": google_origin_ok(request)}, headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/auth/google/start")
+    def google_start(request: Request):
+        if auth is None or google is None or not google_origin_ok(request):
+            return google_redirect("/?auth_error=google_unavailable")
+        location, cookie = google.start(auth.secret)
+        response = google_redirect(location)
+        response.set_cookie(flow_cookie, cookie, max_age=FLOW_TTL_S, path=flow_path,
+                            httponly=True, samesite="lax", secure=google_secure)
+        return response
+
+    @app.get(CALLBACK_PATH)
+    def google_callback(request: Request):
+        if auth is None or google is None or not google_origin_ok(request):
+            return google_redirect("/?auth_error=google_unavailable")
+        cookie = request.cookies.get(flow_cookie)
+        state = request.query_params.get("state")
+        code = request.query_params.get("code")
+        try:
+            if not (cookie and state and code) or "error" in request.query_params:
+                raise GoogleLoginDenied
+            email, subject = google.complete(cookie, state, code, auth.secret)
+            user = auth.store.bind_google(email, subject)
+            token, _ = auth.issue(user)
+            response = google_redirect("/")
+            auth.audit(user, "увійшов через Google")
+            set_session_cookie(response, token, google_secure)
+        except (GoogleLoginDenied, AuthError):
+            response = google_redirect("/?auth_error=google_denied")
+        except (httpx.HTTPError, OSError):
+            log.warning("не вдалося завершити вхід через Google")
+            response = google_redirect("/?auth_error=google_unavailable")
+        response.delete_cookie(flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure)
+        return response
+
     @app.post("/api/auth/login")
     async def login(req: LoginRequest):
         if auth is None:
@@ -1390,8 +1447,7 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             raise HTTPException(exc.status, str(exc)) from exc
         response = JSONResponse({"user": user.public(), "expires_at": utc_expiry(exp), "token": token})
         # без «запам'ятати» cookie живе до закриття браузера, токен – не довше 24 год у будь-якому разі
-        response.set_cookie(TOKEN_COOKIE, token, max_age=auth.ttl_s if req.remember else None, path="/",
-                            httponly=True, samesite="strict", secure=secure_cookies)
+        set_session_cookie(response, token, secure_cookies, auth.ttl_s if req.remember else None)
         return response
 
     @app.post("/api/auth/logout")
