@@ -9,16 +9,26 @@
 <body class="signed-out loading">
 <!-- Рисунок 4.1 – Екранна форма входу до системи -->
 <main id="view-login" class="login-page">
-  <form class="login-card" id="login-form" novalidate>
+  <form class="login-card" id="login-form" method="post" novalidate>
     <div class="brand dark"><span class="logo"></span><span class="name">FRS Platform</span></div>
     <h1>Вхід до системи</h1>
     <p class="muted">Розпізнавання обличчя з виявленням атак підміни</p>
-    <label class="f">Електронна пошта<input id="l-email" type="email" autocomplete="username" spellcheck="false" required></label>
-    <label class="f">Пароль<input id="l-password" type="password" autocomplete="current-password" required></label>
-    <label class="remember"><input type="checkbox" id="l-remember"> Запам'ятати мене на 24 години</label>
+    <label class="f">Електронна пошта<input id="l-email" name="email" type="email" autocomplete="username" spellcheck="false" required></label>
+    <div class="login-field">
+      <label class="f" for="l-password">Пароль</label>
+      <div class="login-password">
+        <input id="l-password" name="password" type="password" autocomplete="current-password" required>
+        <button class="btn login-password-toggle" id="l-toggle-password" type="button" aria-controls="l-password" aria-pressed="false" aria-label="Показати чи приховати пароль">Показати</button>
+      </div>
+    </div>
+    <label class="remember"><input type="checkbox" id="l-remember"> Запам’ятати мене на 24 години</label>
     <p class="login-error" id="l-error" role="alert" hidden></p>
     <button class="btn primary big" id="l-submit" type="submit">Увійти</button>
-    <p class="hint small">Обліковий запис створює адміністратор. Після 5 невдалих спроб вхід блокується на 15 хвилин.</p>
+    <div class="login-provider" id="l-provider" hidden>
+      <a class="btn big" id="l-google" href="/api/auth/google/start" hidden>Увійти через Google</a>
+      <p class="hint small" id="l-google-status" role="status"></p>
+    </div>
+    <p class="hint small login-note">Обліковий запис створює адміністратор. Після 5 невдалих спроб вхід блокується на 15 хвилин.</p>
   </form>
 </main>
 
