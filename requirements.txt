@@ -16,5 +16,5 @@ PyJWT>=2.8          # токени входу HS256, 24 год
 fastapi>=0.110      # веб-інтерфейс: REST і WebSocket (scripts/serve.py)
 uvicorn>=0.29
 websockets>=12      # підтримка WebSocket в uvicorn
-httpx>=0.27         # TestClient у тестах API
+httpx>=0.27         # обмін коду Google OIDC, TestClient у тестах API
 pytest>=8
