@@ -289,6 +289,19 @@ async function api(path, opts = {}) {
 const ROLE_TEXT = { admin: 'адміністратор', operator: 'оператор' };
 const isAdmin = () => !Auth.enabled || (App.user && App.user.role === 'admin');
 
+function readAuthError() {
+  const url = new URL(location.href);
+  const error = url.searchParams.get('auth_error');
+  if (error === null) return '';
+  url.searchParams.delete('auth_error');
+  history.replaceState(history.state, '', url);
+  switch (error) {
+    case 'google_denied': return 'Не вдалося увійти через Google. Перевірте, чи адміністратор створив обліковий запис для вашої адреси Google.';
+    case 'google_unavailable': return 'Вхід через Google тимчасово недоступний. Спробуйте ще раз або увійдіть із паролем.';
+    default: return '';
+  }
+}
+
 const Auth = {
   enabled: true,
 
@@ -304,38 +317,74 @@ const Auth = {
       $('#me-role').textContent = user.role_text || ROLE_TEXT[user.role];
     }
   },
+  setPasswordVisible(visible) {
+    $('#l-password').type = visible ? 'text' : 'password';
+    const toggle = $('#l-toggle-password');
+    toggle.setAttribute('aria-pressed', String(visible));
+    toggle.textContent = visible ? 'Приховати' : 'Показати';
+  },
+  setError(message = '') {
+    const box = $('#l-error');
+    box.hidden = !message;
+    box.textContent = message;
+  },
+  async loadProviders() {
+    let status = '';
+    let google = false;
+    try {
+      const providers = await api('/api/auth/providers');
+      google = providers?.google === true;
+      if (!google) status = 'Вхід через Google не налаштовано для цієї системи.';
+    } catch (_) {
+      status = 'Не вдалося перевірити доступність входу через Google.';
+    }
+    $('#l-provider').hidden = false;
+    $('#l-google').hidden = !google;
+    $('#l-google-status').textContent = status;
+  },
   showLogin(message = '') {
     if (Cam.active) { Cam.stop(); cameraChanged(); }
     this.apply(null);
-    const box = $('#l-error');
-    box.textContent = upperFirst(message);
-    box.hidden = !message;
+    this.setError(upperFirst(message));
+    this.setPasswordVisible(false);
     $('#l-password').value = '';
     ($('#l-email').value ? $('#l-password') : $('#l-email')).focus();
+    void this.loadProviders();
   },
   async submit(ev) {
     ev.preventDefault();
-    const email = $('#l-email').value.trim(), password = $('#l-password').value;
-    const box = $('#l-error');
+    const submit = $('#l-submit');
+    if (submit.disabled) return;
+    const emailField = $('#l-email'), passwordField = $('#l-password');
+    const email = emailField.value.trim(), password = passwordField.value;
     if (!email || !password) {
-      box.textContent = 'Вкажіть електронну пошту і пароль';
-      box.hidden = false;
+      this.setError('Вкажіть електронну пошту і пароль');
+      (email ? passwordField : emailField).focus();
       return;
     }
-    $('#l-submit').disabled = true;
+    if (emailField.validity.typeMismatch) {
+      this.setError('Вкажіть коректну адресу електронної пошти');
+      emailField.focus();
+      return;
+    }
+    this.setError();
+    this.setPasswordVisible(false);
+    submit.disabled = true;
+    submit.textContent = 'Вхід…';
     try {
       const r = await api('/api/auth/login', { json: { email, password, remember: $('#l-remember').checked } });
-      box.hidden = true;
-      $('#l-password').value = '';
+      this.setPasswordVisible(false);
+      passwordField.value = '';
       this.apply(r.user);
       if (!App.started) await start();
       else { route(); if (!Stream.open) Stream.connect(); }
     } catch (e) {
-      box.textContent = upperFirst(e.message);
-      box.hidden = false;
-      $('#l-password').select();
+      this.setError(upperFirst(e.message));
+      passwordField.focus();
+      passwordField.select();
     } finally {
-      $('#l-submit').disabled = false;
+      submit.textContent = 'Увійти';
+      submit.disabled = false;
     }
   },
   async logout() {
@@ -2033,14 +2082,22 @@ function bind() {
 async function init() {
   Cam.init();
   $('#login-form').addEventListener('submit', e => Auth.submit(e));
+  $('#l-toggle-password').addEventListener('click', () => {
+    Auth.setPasswordVisible($('#l-password').type === 'password');
+  });
+  const authError = readAuthError();
   let me;
   try {
     me = await api('/api/auth/me');
   } catch (e) {
-    Auth.showLogin(e.status === 401 ? '' : `Сервер недоступний: ${e.message}`);
+    Auth.showLogin(authError || (e.status === 401 ? '' : 'Не вдалося підключитися до сервера. Спробуйте увійти ще раз.'));
     return;
   }
   Auth.enabled = me.auth;
+  if (Auth.enabled && !me.user) {
+    Auth.showLogin(authError);
+    return;
+  }
   Auth.apply(me.user);
   await start();
 }
