@@ -39,7 +39,7 @@ const LIGHT_SHORT = { normal: 'норм.', low: 'слабке', bright: 'яск�
 // Рамки моніторингу: відома особа – зелена, невідома – червона (єдині кольорові елементи інтерфейсу).
 const KNOWN_COLOR = '#16a34a', UNKNOWN_COLOR = '#dc2626';
 const FAIL_REASON = {
-  timeout: 'перевищено тривалість сеансу', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
+  timeout: 'перевищено тривалість спроби', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
   error: 'збій модуля', identity_mismatch: 'обличчя не відповідає заявленій особі',
 };
 const LEVEL_TEXT = { alarm: 'тривога', warn: 'не пройдено', ok: 'підтверджено', info: 'у базі' };
@@ -47,7 +47,7 @@ const LEVEL_TEXT = { alarm: 'тривога', warn: 'не пройдено', ok:
 const App = {
   config: null, participants: [], view: 'verify',
   session: null, frame: null, enroll: null, recordings: null, monitor: null,
-  incidents: [], lastEventId: null, lastHash: '#/verify',
+  incidents: [], lastEventId: null, lastHash: '#/monitor',
 };
 
 // ----- звукові сповіщення (WebAudio, без зовнішніх файлів) -----
@@ -241,9 +241,11 @@ function incidentRow(e) {
 function renderIncidents() {
   const ul = $('#m-incidents');
   const only = $('#m-only-alarms').checked;
-  const list = App.incidents.filter(e => !only || e.level !== 'info').slice(0, 40);
+  const query = $('#m-event-search').value.trim().toLowerCase();
+  const list = App.incidents.filter(e => (!only || e.level !== 'info') &&
+    (!query || `${e.person_id || ''} ${e.date || ''} ${e.time || ''} ${incidentView(e).title}`.toLowerCase().includes(query))).slice(0, 100);
   if (!list.length) {
-    ul.innerHTML = `<li class="empty">${only ? 'тривог ще немає' : 'подій ще немає'}</li>`;
+    ul.innerHTML = `<li class="empty">${query ? 'За запитом подій не знайдено' : only ? 'тривог ще немає' : 'подій ще немає'}</li>`;
     return;
   }
   const want = list.map(e => {
@@ -1027,7 +1029,7 @@ function renderMonitor() {
   const locked = st ? st.locked : [];
   $('#m-locked').textContent = locked.length
     ? `ще ${locked.length} зашифровано, ключ PAD_DATASET_KEY не задано або інший: ${locked.join(', ')}`
-    : (st && !st.ids.length ? 'база порожня – зареєструйте еталон на вкладці «Верифікація»' : '');
+    : (st && !st.ids.length ? 'база порожня – адміністратор додає еталони на вкладці «База осіб»' : '');
   $('#m-threshold').textContent = fmt(thr);
   $('#m-backend').textContent = st ? st.backend.split(' ')[0] : App.config.monitoring.backend.split(' ')[0];
   $('#m-backend').title = st ? st.backend : App.config.monitoring.backend;
@@ -1730,7 +1732,7 @@ function showSettings(s) {
   $('#s-pad-info').innerHTML = kv([
     ['Викликів у сеансі', s.challenge_count], ['Тривалість виклику', `${fmt(s.duration_s, 1)} с`],
     ['Типи викликів', s.challenge_types_short.join(' · ')], ['Повторних спроб', s.max_retries],
-    ['Обмеження сеансу', `${fmt(s.session_timeout_s, 0)} с`], ['Файл класифікатора', file],
+    ['Обмеження однієї спроби', `${fmt(s.session_timeout_s, 0)} с`], ['Файл класифікатора', file],
     ['Версія моделі', s.classifier_version],
   ]);
   $('#s-rec-info').innerHTML = kv([
@@ -1847,6 +1849,7 @@ function render() {
 }
 
 const VIEWS = {
+  '#/verify': 'verify',
   '#/record': 'record', '#/monitor': 'monitor', '#/dashboard': 'dashboard', '#/persons': 'persons',
   '#/settings': 'settings', '#/users': 'users',
 };
@@ -1856,7 +1859,7 @@ const ADMIN_VIEWS = new Set(['record', 'users']);
 function route() {
   const prev = App.view;
   const rv = location.hash.match(/^#\/review\/([^/]+)$/);
-  App.view = rv ? 'review' : VIEWS[location.hash] || 'verify';
+  App.view = rv ? 'review' : VIEWS[location.hash] || 'monitor';
   // оператор, що відкрив адресу вкладки адміністратора, потрапляє на верифікацію
   if (ADMIN_VIEWS.has(App.view) && !isAdmin()) App.view = 'verify';
   for (const v of ALL_VIEWS) $(`#view-${v}`).hidden = App.view !== v;
@@ -1912,6 +1915,7 @@ function bind() {
     if (sel.value === 'pick-file') { sel.value = Cam.deviceId || ''; pickFile(); } else if (sel.value && sel.value !== 'file') Cam.start(sel.value);
   }));
   $('#v-person').addEventListener('input', renderPersonInfo);
+  $('#m-event-search').addEventListener('input', renderIncidents);
   $('#m-reload').addEventListener('click', () => Stream.send({ cmd: 'monitor', on: true }));
   $('#m-faces').addEventListener('click', e => {
     const b = e.target.closest('[data-check]');
