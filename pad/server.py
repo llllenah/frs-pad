@@ -1047,7 +1047,7 @@ class PadService:
             faces.append({"box": [float(v) for v in box.bbox], "det_score": float(box.score),
                           "person_id": m.person_id, "similarity": m.similarity, "known": m.known,
                           "nearest": m.nearest})
-            key = m.person_id or "unknown"
+            key = m.person_id
             sim = m.similarity if math.isfinite(m.similarity) else None
             if key not in seen or (sim is not None and (seen[key] is None or sim > seen[key])):
                 seen[key] = sim
@@ -1066,19 +1066,19 @@ class PadService:
             entry["last"] = t
             if entry["streak"] >= st.confirm_frames and not entry["logged"]:
                 entry["logged"] = True
-                known = key != "unknown"
-                self._event("known" if known else "unknown", key if known else None, sim,
+                known = key is not None
+                self._event("known" if known else "unknown", key, sim,
                             snapshot=face_snapshot(frame, boxes[key]),
                             nearest=None if known else next((f["nearest"] for f in faces if not f["known"]), None))
                 if not known:
                     log.warning("моніторинг: невідома особа, подібність %s", sim)
 
-        unknown = conn.presence.get("unknown")
+        unknown = conn.presence.get(None)
         alert = None
         if unknown is not None:
-            if "unknown" in seen:
+            if None in seen:
                 unknown["count"] = sum(not f["known"] for f in faces)
-                unknown["similarity"] = seen["unknown"]
+                unknown["similarity"] = seen[None]
             if unknown["logged"] and t - unknown["last"] <= ALERT_HOLD_S:
                 alert = {"count": unknown["count"], "similarity": unknown["similarity"]}
         h, w = frame.shape[:2]

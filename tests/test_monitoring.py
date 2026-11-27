@@ -141,9 +141,11 @@ def send_frames(ws, n, t0):
     return replies
 
 
-def test_monitor_known_and_unknown_over_websocket(tmp_path):
+@pytest.mark.parametrize("person_id", ["P01", "unknown"])
+def test_monitor_known_and_unknown_over_websocket(tmp_path, person_id):
     client, service, scene = monitor_client(tmp_path)
     base, rng = people(2)
+    base[person_id] = base.pop("P01")
     for pid, e in base.items():
         service.store_embedding(pid, e)  # без ключа – лише в пам'яті сервера
     assert client.get("/api/config").json()["monitoring"]["threshold"] == 0.5
@@ -152,12 +154,12 @@ def test_monitor_known_and_unknown_over_websocket(tmp_path):
         ws.send_text(json.dumps({"cmd": "monitor", "on": True}))
         started = strict_json(ws.receive_text())
         assert started["type"] == "monitor_started"
-        assert started["monitor"]["ids"] == ["P01", "P02"] and started["monitor"]["events"] == []
+        assert started["monitor"]["ids"] == sorted(base) and started["monitor"]["events"] == []
 
-        scene.embeddings = [embedding_with_similarity(base["P01"], 0.85, rng), stranger(base, rng)]
+        scene.embeddings = [embedding_with_similarity(base[person_id], 0.85, rng), stranger(base, rng)]
         r = send_frames(ws, 2, 10.0)
         faces = r[-1]["monitor"]["faces"]
-        assert [f["person_id"] for f in faces] == ["P01", None]
+        assert [f["person_id"] for f in faces] == [person_id, None]
         assert [f["known"] for f in faces] == [True, False]
         assert faces[0]["similarity"] == pytest.approx(0.85, abs=1e-3) and faces[1]["similarity"] < 0.5
         assert r[-1]["monitor"]["alert"] is None and r[-1]["monitor"]["events"] == []  # ще не підтверджено
@@ -167,7 +169,7 @@ def test_monitor_known_and_unknown_over_websocket(tmp_path):
         assert mon["alert"]["count"] == 1 and mon["alert"]["similarity"] < 0.5
         assert sorted(e["kind"] for e in mon["events"]) == ["known", "unknown"]  # по одній події, без повторів
         known = next(e for e in mon["events"] if e["kind"] == "known")
-        assert known["person_id"] == "P01" and known["similarity"] == pytest.approx(0.85, abs=1e-3)
+        assert known["person_id"] == person_id and known["similarity"] == pytest.approx(0.85, abs=1e-3)
         assert next(e for e in mon["events"] if e["kind"] == "unknown")["person_id"] is None
 
         # невідома особа пішла: сповіщення ще трохи тримається, потім зникає
