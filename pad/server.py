@@ -78,6 +78,7 @@ from .classifiers import session_score
 from .features import FEATURE_NAMES
 from .google_auth import CALLBACK_PATH, FLOW_COOKIE, FLOW_TTL_S, GoogleLogin, GoogleLoginDenied
 from .identify import FaceGallery, MonitorSettings
+from .detector import box_iou
 from .pipeline import enroll_embedding
 from .review import UID_RE, ReviewData, ReviewError, SessionRef, build_meta, encode_frame, find_sessions, prepare
 from .session import SessionManager, VerificationSession
@@ -130,6 +131,11 @@ DECISION_STATES = {"bona_fide", "attack", "failed"}
 
 #: Скільки секунд після останнього кадру з невідомою особою тримати сповіщення (щоб не блимало).
 ALERT_HOLD_S = 2.0
+
+#: Скільки секунд після впізнавання особа лишається «своєю», навіть якщо на мить відвернулася
+#: і подібність упала нижче порогу (рамка на тому самому місці): без хибної тривоги «Невідома особа».
+KNOWN_HOLD_S = 2.0
+KNOWN_HOLD_IOU = 0.3
 
 #: Скільки останніх подій журналу моніторингу надсилати з кожним кадром.
 EVENTS_IN_FRAME = 12
@@ -392,17 +398,6 @@ def _r(x, digits: int = 4):
     return None if x is None or not math.isfinite(x) else round(float(x), digits)
 
 
-def box_iou(a, b) -> float:
-    """Перекриття двох рамок (x, y, w, h): площа перетину до площі об'єднання."""
-    ax, ay, aw, ah = (float(v) for v in a[:4])
-    bx, by, bw, bh = (float(v) for v in b[:4])
-    iw = max(0.0, min(ax + aw, bx + bw) - max(ax, bx))
-    ih = max(0.0, min(ay + ah, by + bh) - max(ay, by))
-    inter = iw * ih
-    union = aw * ah + bw * bh - inter
-    return inter / union if union > 0 else 0.0
-
-
 def cosine(a, b) -> float:
     a, b = np.asarray(a, dtype=np.float32).ravel(), np.asarray(b, dtype=np.float32).ravel()
     if a.shape != b.shape:
@@ -459,6 +454,7 @@ class PadService:
         # час останнього кадру, чи є подія. Стан спільний для всіх з'єднань: після перепідключення
         # браузера або повернення на вкладку «Моніторинг» та сама особа не дає нової події.
         self.presence: dict = {}
+        self.known_boxes: dict[str, tuple[float, np.ndarray]] = {}   # особа -> (час, рамка) останнього збігу
         self._unknown_ids = itertools.count(1)
         self.unknown_seen: dict = {"count": 0, "similarity": None}   # останні невідомі обличчя (сповіщення)
         self.started_at = datetime.now()
@@ -960,8 +956,10 @@ class PadService:
         with self.lock:
             live = self.sessions.get(conn.session_id) if conn.session_id else None
             active = live is not None and not live.cancelled and not live.session.state.is_final
+            # еталон заявленої особи: якщо в кадрі кілька людей, сеанс стежить саме за нею
+            target = live.session.enrolled if active else None
             data, timings = self.pipeline.process(frame, t, landmarks=True,
-                                                  hands=active and needs_hands(live.session))
+                                                  hands=active and needs_hands(live.session), target=target)
             session_ms = None
             if active:
                 if live.recorder is not None:
@@ -987,11 +985,22 @@ class PadService:
             box = self.pipeline.last_box
             if box is not None:
                 msg["box"] = [*(float(v) for v in box.bbox), float(box.score)]
+            msg["faces"] = self._label_faces(box)
             if conn.enroll_id is not None:
                 msg["enroll"] = self._enroll_step(conn, data)
             if live is not None:
                 msg["session"] = self.snapshot(live)
         return jsonable(msg)
+
+    def _label_faces(self, target) -> list[dict]:
+        """Усі впевнені обличчя кадру з найближчим еталоном бази: хто є в кадрі, крім заявленої особи."""
+        found = self.pipeline.last_faces
+        if not found:
+            return []
+        matches = self.gallery.search(np.stack([e for _, e in found]))
+        return [{"box": [float(v) for v in box.bbox], "person_id": m.person_id, "known": m.known,
+                 "similarity": m.similarity if math.isfinite(m.similarity) else None,
+                 "target": box is target} for (box, _), m in zip(found, matches)]
 
     def _keep_frame(self, live: LiveSession, frame: np.ndarray, t: float, data) -> None:
         """Кадр сеансу верифікації для перегляду (зменшений JPEG у пам'яті) і знімок обличчя."""
@@ -1020,6 +1029,10 @@ class PadService:
 
     def _enroll_step(self, conn: StreamConnection, data) -> dict:
         pid = conn.enroll_id
+        if len(self.pipeline.last_faces) > 1:
+            # еталон має належати одній людині: кадри з кількома обличчями не враховуються
+            return {"person_id": pid, "progress": len(conn.enroll_frames) / ENROLL_FRAMES, "done": False,
+                    "warning": "У кадрі кілька облич: під час реєстрації має бути лише одна особа"}
         conn.enroll_frames.append(data)
         n = len(conn.enroll_frames)
         if n < ENROLL_FRAMES:
@@ -1152,6 +1165,17 @@ class PadService:
             raise HTTPException(404, "знімка немає: зберігаються лише останні знімки і лише до перезапуску сервера")
         return jpeg
 
+    def _held_identity(self, bbox) -> str | None:
+        """Особа, яку щойно впізнали в рамці, що перекривається з bbox, або None."""
+        best, best_iou = None, KNOWN_HOLD_IOU
+        for pid, (_, kb) in self.known_boxes.items():
+            if pid not in self.gallery:   # еталон видалено: особа більше не «своя»
+                continue
+            iou = box_iou(bbox, kb)
+            if iou >= best_iou:
+                best, best_iou = pid, iou
+        return best
+
     def _unknown_keys(self, unknown: list, t: float) -> list[str]:
         """Ключі присутності для невідомих облич кадру (список пар рамка–ембединг).
 
@@ -1196,6 +1220,8 @@ class PadService:
         self.stats.add(timings, None)
 
         faces, seen, unknown = [], {}, []
+        for pid in [p for p, (tk, _) in self.known_boxes.items() if t - tk > KNOWN_HOLD_S]:
+            del self.known_boxes[pid]
         for (box, emb), m in zip(found, matches):
             face = {"box": [float(v) for v in box.bbox], "det_score": float(box.score),
                     "person_id": m.person_id, "similarity": m.similarity, "known": m.known,
@@ -1203,9 +1229,18 @@ class PadService:
             faces.append(face)
             sim = m.similarity if math.isfinite(m.similarity) else None
             if m.known:
-                prev = seen.get(m.person_id)
+                self.known_boxes[m.person_id] = (t, np.asarray(box.bbox, dtype=float))
+            else:
+                held = self._held_identity(box.bbox)
+                if held is not None:
+                    # та сама людина на тому самому місці щойно була впізнана: поворот голови чи розмиття
+                    face.update(person_id=held, known=True, held=True, similarity=None, nearest=None)
+                    sim = None
+            if face["known"]:
+                pid = face["person_id"]
+                prev = seen.get(pid)
                 if prev is None or (sim is not None and (prev[0] is None or sim > prev[0])):
-                    seen[m.person_id] = (sim, box.bbox, face)
+                    seen[pid] = (sim, box.bbox, face)
             else:
                 unknown.append((box, emb, sim, face))
         keys = self._unknown_keys([(box.bbox, emb) for box, emb, _, _ in unknown], t)

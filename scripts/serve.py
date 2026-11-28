@@ -93,7 +93,7 @@ def main() -> int:
     tls = bool(args.ssl_certfile and args.ssl_keyfile)
 
     cfg = load_config(args.config)
-    pipeline, manager = build_runtime(cfg, args.classifier, max_hands=2)
+    pipeline, manager = build_runtime(cfg, args.classifier, max_hands=2, max_faces=3)
     pipeline.warmup()
     clf_path = resolve(args.classifier or cfg.get("classifier"))
     extra_hosts = os.environ.get("PAD_ALLOWED_HOSTS", "").split(",")

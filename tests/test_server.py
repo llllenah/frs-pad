@@ -40,6 +40,7 @@ class FakePipeline:
         self.embedder = type("Emb", (), {"name": "fake-embedder"})()
         self.verifier = ChallengeVerifier()
         self.last_box = None
+        self.last_faces = []
 
     def _active_session(self):
         for live in reversed(list(self.service.sessions.values())):
@@ -47,7 +48,7 @@ class FakePipeline:
                 return live.session
         return None
 
-    def process(self, frame, t, landmarks=True, hands=True):
+    def process(self, frame, t, landmarks=True, hands=True, target=None):
         session = self._active_session()
         if session is not None:
             data = self.actor.frame(t, session)

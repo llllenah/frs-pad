@@ -28,6 +28,17 @@ class FaceBox:
     score: float
 
 
+def box_iou(a, b) -> float:
+    """Перекриття двох рамок (x, y, w, h): площа перетину до площі об'єднання."""
+    ax, ay, aw, ah = (float(v) for v in a[:4])
+    bx, by, bw, bh = (float(v) for v in b[:4])
+    iw = max(0.0, min(ax + aw, bx + bw) - max(ax, bx))
+    ih = max(0.0, min(ay + ah, by + bh) - max(ay, by))
+    inter = iw * ih
+    union = aw * ah + bw * bh - inter
+    return inter / union if union > 0 else 0.0
+
+
 def five_from_mesh(face: np.ndarray) -> np.ndarray:
     """5 точок у порядку шаблону ArcFace з 468 точок Face Mesh."""
     face = np.asarray(face, dtype=np.float32)

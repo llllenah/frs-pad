@@ -1140,6 +1140,9 @@ function drawFrame(canvas, m, label) {
   // усі знайдені кисті (до двох); виклик перевіряється за кистю, найближчою до обличчя
   const hands = m.hands && m.hands.length ? m.hands : (m.hand ? [m.hand] : []);
   for (const hand of hands) drawHand(ctx, hand, X, k);
+  // інші люди в кадрі: хто це за базою; виклики перевіряються лише в обличчя з білою рамкою
+  const others = (m.faces || []).filter(f => !f.target);
+  if (others.length) drawIdentities(canvas, others, true);
 }
 
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -1164,7 +1167,10 @@ function drawHand(ctx, hand, X, k) {
 // Підпис над рамкою обличчя: заявлена особа і поточна подібність s_enr.
 function boxLabel(s) {
   const f = App.frame;
-  if (!s || !isActive(s)) return f && f.box ? `обличчя ${fmt(f.box[4])}` : '';
+  if (!s || !isActive(s)) {
+    const me = f && f.faces ? f.faces.find(x => x.target) : null;
+    return me ? identityText(me) : '';
+  }
   const ser = s.series, n = ser.s_enr.length;
   let cur = null, prev = null;
   for (let i = n - 1; i >= 0; i--) {
@@ -1181,10 +1187,14 @@ function drawMonitor(canvas, m) {
   drawFrame(canvas, null, '');
   const faces = m && m.monitor ? m.monitor.faces : [];
   if (!Cam.active || !faces.length) return;
+  drawIdentities(canvas, faces);
+}
+
+// Рамки облич з найближчим еталоном бази (моніторинг і сторонні обличчя у вкладці «Верифікація»).
+function drawIdentities(canvas, faces, thin = false) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width, k = W / 1280;
-  const X = x => isMirrored() ? W - x : x;
-  const fs = Math.round(Math.max(14, 28 * k)), pad = 6 * k;
+  const fs = Math.round(Math.max(14, (thin ? 22 : 28) * k)), pad = 6 * k;
   ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
   ctx.textBaseline = 'bottom';
   for (const f of faces) {
@@ -1192,12 +1202,11 @@ function drawMonitor(canvas, m) {
     // статус читається і без кольору: збіг – суцільна рамка і «✓», без збігу – пунктир і «?»
     const color = f.known ? KNOWN_COLOR : UNKNOWN_COLOR;
     ctx.strokeStyle = color;
-    ctx.lineWidth = Math.max(2, 4 * k);
+    ctx.lineWidth = Math.max(2, (thin ? 2.5 : 4) * k);
     ctx.setLineDash(f.known ? [] : [10 * k + 4, 6 * k + 3]);
     ctx.strokeRect(boxLeft(x, w, W), y, w, h);
     ctx.setLineDash([]);
-    const sim = f.similarity != null ? ` ${fmt(f.similarity)}` : '';
-    const label = `${f.known ? `✓ ${f.person_id}` : '? Невідома особа'}${sim}`;
+    const label = identityText(f);
     const tw = ctx.measureText(label).width;
     const lx = boxLeft(x, w, W), ly = Math.max(fs + 2 * pad, y - 2 * k);
     ctx.fillStyle = color;
@@ -1206,6 +1215,8 @@ function drawMonitor(canvas, m) {
     ctx.fillText(label, lx + pad, ly - pad);
   }
 }
+
+const identityText = f => `${f.known ? `✓ ${f.person_id}` : '? Невідома особа'}${f.similarity != null ? ` ${fmt(f.similarity)}` : ''}`;
 
 // ----- графік s_ref(t), s_enr(t) -----
 
@@ -1292,7 +1303,7 @@ function drawChart(canvas, s) {
 
 function instructionView(s) {
   if (App.enroll) {
-    return { title: `Реєстрація еталона ${App.enroll.person_id}`, sub: 'Дивіться прямо в камеру, не рухайтеся', progress: App.enroll.progress };
+    return { title: `Реєстрація еталона ${App.enroll.person_id}`, sub: App.enroll.warning || 'Дивіться прямо в камеру, не рухайтеся', progress: App.enroll.progress };
   }
   if (!s) {
     return Cam.active

@@ -42,9 +42,12 @@ class ChallengeVerifier:
 
     def __init__(self, mirrored: bool = False, max_num_hands: int = 1,
                  min_detection_confidence: float = 0.5, side_margin: float = 0.05,
-                 palm_search_stride: int = 2):
+                 palm_search_stride: int = 2, max_num_faces: int = 1):
         self.mirrored = mirrored
         self.max_num_hands = max_num_hands
+        # веб-сервер шукає кілька облич, щоб виклики перевірялися в заявленої особи, а не в сусіда;
+        # офлайн-обробка записів лишає 1, щоб результати пілоту відтворювалися
+        self.max_num_faces = max(1, max_num_faces)
         self.min_detection_confidence = min_detection_confidence
         self.side_margin = side_margin
         self.palm_search_stride = max(1, palm_search_stride)
@@ -65,7 +68,7 @@ class ChallengeVerifier:
             model_complexity=0, min_detection_confidence=self.min_detection_confidence,
             min_tracking_confidence=0.5)
         self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False, max_num_faces=1, refine_landmarks=False,
+            static_image_mode=False, max_num_faces=self.max_num_faces, refine_landmarks=False,
             min_detection_confidence=self.min_detection_confidence,
             min_tracking_confidence=0.5)
 
@@ -80,18 +83,21 @@ class ChallengeVerifier:
         face, found = self.detect_all(frame_bgr, hands)
         return face, self.closest_hand(found, face)
 
-    def detect_all(self, frame_bgr: np.ndarray,
-                   hands: bool = True) -> tuple[np.ndarray | None, list[np.ndarray]]:
-        """Точки обличчя і всі знайдені кисті (не більше max_num_hands)."""
+    def detect_all(self, frame_bgr: np.ndarray, hands: bool = True,
+                   near=None) -> tuple[np.ndarray | None, list[np.ndarray]]:
+        """Точки обличчя і всі знайдені кисті (не більше max_num_hands).
+
+        Якщо в кадрі кілька облич (max_num_faces > 1), повертаються точки того, чий центр
+        найближчий до центру рамки near (x, y, w, h) – обличчя заявленої особи.
+        """
         self._ensure_models()
         h, w = frame_bgr.shape[:2]
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
-        face = None
         res = self.face_mesh.process(rgb)
-        if res.multi_face_landmarks:
-            lm = res.multi_face_landmarks[0].landmark
-            face = np.array([(p.x * w, p.y * h) for p in lm], dtype=np.float32)
+        meshes = [np.array([(p.x * w, p.y * h) for p in lm.landmark], dtype=np.float32)
+                  for lm in (res.multi_face_landmarks or [])]
+        face = self.nearest_face(meshes, near)
         # поки кисть не знайдено, долоня шукається через кадр (пошук – найдорожча частина Hands);
         # знайдену кисть Hands відстежує на кожному кадрі
         self._frame_no += 1
@@ -103,6 +109,17 @@ class ChallengeVerifier:
             found = [np.array([(p.x * w, p.y * h) for p in hl.landmark], dtype=np.float32)
                      for hl in res.multi_hand_landmarks]
         return face, found
+
+    @staticmethod
+    def nearest_face(meshes: list[np.ndarray], near=None) -> np.ndarray | None:
+        """Сітка обличчя, центр якої найближчий до центру рамки near; без near – перша."""
+        if not meshes:
+            return None
+        if near is None or len(meshes) == 1:
+            return meshes[0]
+        x, y, bw, bh = (float(v) for v in near[:4])
+        center = np.array([x + bw / 2, y + bh / 2], dtype=np.float32)
+        return min(meshes, key=lambda m: float(np.linalg.norm(m.mean(axis=0) - center)))
 
     @staticmethod
     def closest_hand(hands: list[np.ndarray], face: np.ndarray | None) -> np.ndarray | None:

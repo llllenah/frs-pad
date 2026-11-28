@@ -13,11 +13,19 @@ import time
 
 import numpy as np
 
-from .detector import FaceBox, FaceDetector, five_from_mesh
+from .detector import FaceBox, FaceDetector, box_iou, five_from_mesh
 from .embedder import FaceEmbedder, align_face
 from .features import l2_normalize, reference_embedding
 from .structures import FrameData
 from .verifier import ChallengeVerifier
+
+
+TRACK_IOU = 0.1      # рамка обличчя сеансу на сусідніх кадрах перекривається хоча б настільки
+TRACK_HOLD_S = 2.0   # скільки тримати рамку обличчя сеансу, поки його не видно (закрите рукою)
+
+
+def _area(f: FaceBox) -> float:
+    return float(f.bbox[2] * f.bbox[3])
 
 
 class FramePipeline:
@@ -33,6 +41,8 @@ class FramePipeline:
         self.face_hold_s = face_hold_s
         self._last_five: tuple[float, np.ndarray] | None = None
         self.last_box: FaceBox | None = None
+        self.last_faces: list[tuple[FaceBox, np.ndarray]] = []
+        self._track: tuple[float, np.ndarray] | None = None   # (час, рамка) обличчя заявленої особи
 
     def warmup(self, size: tuple[int, int] = (1280, 720)) -> None:
         """Перший прохід усіх моделей, щоб їх ініціалізація не потрапила у вимірювання."""
@@ -40,14 +50,49 @@ class FramePipeline:
         self.process(frame, -10.0, landmarks=True, hands=True)
         self.embedder.embed(np.zeros((self.embedder.input_size, self.embedder.input_size, 3), np.uint8))
         self._last_five = None
+        self._track = None
+
+    def _pick(self, faces: list[FaceBox], confident: list[FaceBox], embs: dict[int, np.ndarray],
+              target: np.ndarray | None, t: float) -> tuple[FaceBox | None, np.ndarray | None]:
+        """Обличчя сеансу і рамка, біля якої шукати точки Face Mesh, якщо обличчя не знайдено."""
+        if target is None:
+            self._track = None
+            return (max(faces, key=_area) if faces else None), None
+        prev = self._track[1] if self._track is not None and t - self._track[0] <= TRACK_HOLD_S else None
+        if prev is not None:
+            best = max(faces, key=lambda f: box_iou(f.bbox, prev), default=None)
+            if best is not None and box_iou(best.bbox, prev) >= TRACK_IOU:
+                self._track = (t, best.bbox)
+                return best, prev
+            # обличчя заявленої особи зараз не видно (наприклад, закрите рукою): сусіда не беремо
+            return None, prev
+        if len(confident) > 1:
+            tv = l2_normalize(np.asarray(target, dtype=np.float32).reshape(-1))
+            best = max(confident, key=lambda f: float(l2_normalize(embs[id(f)]) @ tv))
+        else:
+            best = max(faces, key=_area) if faces else None
+        if best is not None:
+            self._track = (t, best.bbox)
+        return best, None
 
     def process(self, frame_bgr: np.ndarray, t: float, landmarks: bool = True,
-                hands: bool = True) -> tuple[FrameData, dict]:
-        """Повертає дані кадру і час етапів у мілісекундах."""
+                hands: bool = True, target: np.ndarray | None = None) -> tuple[FrameData, dict]:
+        """Повертає дані кадру і час етапів у мілісекундах.
+
+        target – еталон заявленої особи під час сеансу. Якщо в кадрі кілька людей, обличчя
+        сеансу – те, що перекривається з її рамкою на попередніх кадрах, а на початку –
+        найподібніше до еталона; без target береться найбільше обличчя. Усі впевнені обличчя
+        з ембедингами лишаються в last_faces (для підписів у вкладці «Верифікація»).
+        """
         timings = {}
         t0 = time.perf_counter()
         faces = self.detector.detect(frame_bgr)
-        box = max(faces, key=lambda f: f.bbox[2] * f.bbox[3]) if faces else None
+        confident = [f for f in faces if f.score >= self.min_det_score]
+        embs: dict[int, np.ndarray] = {}
+        if len(confident) > 1:
+            for f in confident:
+                embs[id(f)] = self.embedder.embed(align_face(frame_bgr, f.landmarks5, self.embedder.input_size))
+        box, track = self._pick(faces, confident, embs, target, t)
         self.last_box = box
         t1 = time.perf_counter()
         timings["detect_ms"] = (t1 - t0) * 1000
@@ -55,7 +100,8 @@ class FramePipeline:
         face = hand = None
         found: list[np.ndarray] = []
         if landmarks:
-            face, found = self.verifier.detect_all(frame_bgr, hands=hands)
+            near = box.bbox if box is not None else track
+            face, found = self.verifier.detect_all(frame_bgr, hands=hands, near=near)
             hand = self.verifier.closest_hand(found, face)
         t2 = time.perf_counter()
         timings["landmarks_ms"] = (t2 - t1) * 1000
@@ -72,7 +118,15 @@ class FramePipeline:
         embedding = None
         if five is not None:
             self._last_five = (t, five)
-            embedding = self.embedder.embed(align_face(frame_bgr, five, self.embedder.input_size))
+            embedding = embs.get(id(box)) if five is getattr(box, "landmarks5", None) else None
+            if embedding is None:
+                embedding = self.embedder.embed(align_face(frame_bgr, five, self.embedder.input_size))
+        if len(confident) > 1:
+            self.last_faces = [(f, embs[id(f)]) for f in confident]
+        elif confident and box is confident[0] and embedding is not None and five is box.landmarks5:
+            self.last_faces = [(box, embedding)]
+        else:
+            self.last_faces = []
         t3 = time.perf_counter()
         timings["embed_ms"] = (t3 - t2) * 1000
         timings["total_ms"] = (t3 - t0) * 1000

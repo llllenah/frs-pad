@@ -230,18 +230,18 @@ def test_pipeline_keeps_both_hands_for_overlay():
     from pad.pipeline import FramePipeline
 
     face = synthetic_face()
-    near = hand_over_face(face, "mouth", 1.3)
+    near_hand = hand_over_face(face, "mouth", 1.3)
     far = synthetic_hand((100, 600), 80, 120)
 
     class TwoHands(ChallengeVerifier):
-        def detect_all(self, frame_bgr, hands=True):
-            return face, ([far, near] if hands else [])
+        def detect_all(self, frame_bgr, hands=True, near=None):
+            return face, ([far, near_hand] if hands else [])
 
     det = type("Det", (), {"detect": lambda self, frame: []})()
     emb = type("Emb", (), {"input_size": 112, "embed": lambda self, img: np.ones(128, np.float32)})()
     pipeline = FramePipeline(det, emb, TwoHands())
     frame = np.zeros((720, 1280, 3), np.uint8)
     data, _ = pipeline.process(frame, 0.0)
-    assert data.hand is near and len(data.hands) == 2
+    assert data.hand is near_hand and len(data.hands) == 2
     data, _ = pipeline.process(frame, 0.1, hands=False)
     assert data.hand is None and data.hands is None
