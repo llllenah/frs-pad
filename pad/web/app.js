@@ -137,7 +137,7 @@ const PAD_RESULT = {
 // Невідома особа – це обличчя без збігу з базою, а не зловмисник; підміну виявляє лише перевірка.
 function incidentView(e) {
   if (e.kind === 'unknown') {
-    return { title: 'Невідома особа', head: 'НЕВІДОМА ОСОБА', badge: 'без збігу',
+    return { title: 'Невідома особа', head: 'ЗБІГУ З БАЗОЮ НЕМАЄ', badge: 'без збігу',
       sub: e.similarity != null ? `збігу з базою не знайдено · подібність ${fmt(e.similarity)}`
         : 'на момент події в базі не було доступних еталонів',
       next: 'Звірте документи особи перед рішенням про допуск.' };
@@ -154,7 +154,7 @@ function incidentView(e) {
   }
   if (e.decision === 'failed') {
     return { title: `${who} – перевірку не завершено`, head: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО', badge: 'не завершено',
-      sub: `${FAIL_REASON[e.reason] || 'причину не вказано'} · особу не підтверджено`,
+      sub: `${failReasonText(e.reason)} · особу не підтверджено`,
       next: 'Повторіть перевірку або звірте документи особи.' };
   }
   return { title: `${who} – ознак підміни не виявлено`, head: 'ПЕРЕВІРКУ ПРОЙДЕНО', badge: 'пройдено',
@@ -246,7 +246,7 @@ function openIncident(id) {
     rows.push(['Подія', 'перевірка особи'], ['Заявлена особа', e.person_id],
       ['Результат', PAD_RESULT[e.decision] || e.decision],
       ['Оцінка атаки', fmt(e.score)], ['Сеанс', e.code], ['Запущено з', e.origin === 'monitor' ? 'моніторингу' : 'вкладки «Верифікація»']);
-    if (e.decision === 'failed') rows.push(['Причина', FAIL_REASON[e.reason] || '–']);
+    if (e.decision === 'failed') rows.push(['Причина', failReasonText(e.reason)]);
   } else {
     rows.push(['Подія', e.kind === 'unknown' ? 'обличчя без збігу з базою' : 'збіг із базою'],
       ['Особа', e.kind === 'unknown' ? 'невідома' : e.person_id], ['Подібність', fmt(e.similarity)]);
@@ -284,7 +284,7 @@ function incidentRow(e) {
   li.dataset.inc = e.id;
   li.tabIndex = 0;
   // у вузькій колонці – коротко: хто, час і число; результат перевірки – на позначці праворуч
-  const value = e.kind === 'pad' ? (e.score != null ? `оцінка ${fmt(e.score)}` : FAIL_REASON[e.reason] || '')
+  const value = e.kind === 'pad' ? (e.score != null ? `оцінка ${fmt(e.score)}` : failReasonText(e.reason))
     : `подібність ${fmt(e.similarity)}`;
   const title = e.kind === 'unknown' ? v.title : e.kind === 'known' ? e.person_id : `${e.person_id} – перевірка`;
   li.title = `${v.title} · ${v.sub}`;
@@ -619,9 +619,9 @@ const Cam = {
   },
   // повторне ввімкнення після від'єднання – та сама камера, якщо вона знову доступна
   restart() { return this.start(this.lost ? this.lastDevice : ''); },
-  fail(message) {
-    this.error = message;
-    toast(`Камера недоступна: ${message}`, 'err');
+  fail(message, prefix = 'Камера недоступна') {
+    this.error = `${prefix}: ${message}`;
+    toast(this.error, 'err');
     cameraChanged();
   },
   lose(track) {
@@ -650,7 +650,7 @@ const Cam = {
       await this.video.play();
     } catch (e) {
       this.stop();
-      this.fail('браузер не підтримує формат цього відеофайлу');
+      this.fail('браузер не підтримує формат цього відеофайлу', 'Не вдалося відкрити відеофайл');
       return;
     }
     this.label = `Файл: ${file.name}`;
@@ -701,7 +701,8 @@ async function fillDevices() {
 
 function cameraChanged() {
   fillDevices();
-  $('#v-cam').textContent = Cam.active ? `● ${Cam.label}` : '● камеру не ввімкнено';
+  $('#v-cam').hidden = $('#v-source-select').hidden = !Cam.active;
+  if (Cam.active) $('#v-cam').textContent = `● ${Cam.label}`;
   $('#v-placeholder').hidden = Cam.active;
   $('#r-pv-center').hidden = Cam.active;
   $('#r-source-label').textContent = Cam.active ? Cam.label : 'камеру не ввімкнено';
@@ -1288,7 +1289,7 @@ function instructionView(s) {
   if (!s) {
     return Cam.active
       ? { title: 'Готово до перевірки', sub: 'Виберіть особу з бази і натисніть «Почати перевірку»', progress: 0 }
-      : { title: 'Камеру не ввімкнено', sub: 'Увімкніть вебкамеру або виберіть відеофайл', progress: 0 };
+      : { title: '', progress: 0 }; // порожній стан показує #v-placeholder
   }
   const st = s.status;
   if (s.state === 'challenge') {
@@ -1306,7 +1307,7 @@ function instructionView(s) {
   if (s.state === 'cancelled') {
     return { title: 'Перевірку зупинено', sub: 'Натисніть «Почати перевірку», щоб почати знову', progress: 0 };
   }
-  return { title: st.instruction, sub: 'Перевірку завершено. «Повторити» – нова перевірка з новими діями', progress: 1 };
+  return { title: st.instruction, sub: '«Повторити» – нова перевірка тієї самої особи з новими діями', progress: 1 };
 }
 
 // Вимірювання поточної дії (частка перекриття, кут повороту) – для блоку «Технічні відомості».
@@ -1351,7 +1352,8 @@ function renderVerify() {
 
   // відео: інструкція, таймер, індикатор
   const iv = instructionView(s);
-  $('#v-instr-title').textContent = iv.title;
+  $('#v-instr').hidden = !iv.title;
+  $('#v-instr-title').textContent = iv.title || '';
   $('#v-instr-sub').textContent = iv.sub || '';
   $('#v-progress').style.width = `${Math.round((iv.progress || 0) * 100)}%`;
   const timer = $('#v-timer');
@@ -1484,7 +1486,7 @@ function renderSource(state) {
     const lost = state === 'lost';
     $('#m-empty-title').textContent = lost ? "Камеру від'єднано" : 'Почніть моніторинг';
     $('#m-empty-text').textContent = lost ? 'Підключіть камеру або відкрийте відеофайл.'
-      : Cam.error ? `Камера недоступна: ${Cam.error}.` : 'Увімкніть камеру або відкрийте відеофайл';
+      : Cam.error ? `${Cam.error}.` : 'Увімкніть камеру або відкрийте відеофайл';
     $('#m-cam-on').textContent = lost ? 'Увімкнути знову' : 'Увімкнути камеру';
   }
   return running && state !== 'stalled';
@@ -2310,7 +2312,7 @@ async function refreshDashboard() {
     return li;
   }) : [Object.assign(document.createElement('li'), { className: 'empty', textContent: 'Тривог і перевірок ще не було' })]));
   $('#d-state').innerHTML = [
-    ['Відеопотік', d.camera_active ? 'кадри надходять' : 'кадри не надходять'],
+    ['Відеопотік', d.camera_active ? 'кадри надходять' : Cam.active ? 'кадри не надходять' : 'камеру вимкнено'],
     ['Швидкодія', d.fps != null ? `${fmt(d.fps, 1)} кадр/с` : '–'],
     ['Поріг розпізнавання', fmt(d.thresholds.recognition)],
     ['Поріг атаки', fmt(d.thresholds.pad)],
@@ -2422,7 +2424,7 @@ function renderPersons() {
   drawFrame($('#p-canvas'), App.frame, App.frame && App.frame.box ? `обличчя · ${fmt(App.frame.box[4])}` : '');
   const state = sourceState();
   $('#p-pv-center').hidden = Cam.active;
-  $('#p-pv-text').textContent = state === 'lost' ? "Камеру від'єднано" : Cam.error ? `Камера недоступна: ${Cam.error}` : 'Камеру не ввімкнено';
+  $('#p-pv-text').textContent = state === 'lost' ? "Камеру від'єднано" : Cam.error ? Cam.error : 'Камеру не ввімкнено';
   $('#p-cam-on').textContent = state === 'lost' ? 'Увімкнути знову' : 'Увімкнути камеру';
   const e = App.enroll;
   $('#p-pv-instr').hidden = !e;

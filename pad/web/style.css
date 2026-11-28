@@ -207,7 +207,8 @@ details summary:hover { color: var(--text); }
 .perf { font-size: 13.5px; }
 .perf .kv { row-gap: 5px; }
 .actions { margin-top: auto; display: flex; gap: 12px; padding-top: 8px; }
-.actions .btn { flex: 1; height: 47px; font-size: 16.5px; }
+.actions .btn { flex: 1 1 auto; height: 47px; font-size: 16.5px; white-space: nowrap; padding: 0 14px; }
+.actions #v-repeat { flex: 0 1 auto; }
 
 .side .back { margin-top: 10px; }
 
@@ -750,3 +751,8 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .p-status.err { background: #fef2f2; border: 1.5px solid var(--red); color: #7f1d1d; }
 .p-status .btn { margin-left: 6px; vertical-align: baseline; }
 #view-persons .add-row .btn { flex: 1 1 auto; text-align: center; }
+
+/* бібліотека записів уміщується на 1280 px без горизонтальної прокрутки */
+#r-table td:nth-child(4) { white-space: normal; min-width: 96px; line-height: 1.25; }
+#r-table th, #r-table td { padding-left: 4px; padding-right: 4px; }
+#r-table td .btn.sm, #r-table td .status { padding: 3px 8px; }
