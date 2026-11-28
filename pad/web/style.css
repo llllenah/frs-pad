@@ -55,8 +55,6 @@ button, input, select { font: inherit; color: inherit; }
 .topbar nav a.active:hover { background: #e6e6e6; color: #000; }
 .topbar nav a:focus-visible, .sound:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .topbar nav a.off { color: #8a8a8a; cursor: default; }
-.live { font-size: 16px; color: #8a8a8a; white-space: nowrap; }
-.live.on { color: #fff; }
 .avatar { width: 38px; height: 38px; border-radius: 50%; background: #555; flex: none; }
 
 /* ----- загальні елементи ----- */
@@ -663,11 +661,13 @@ input[aria-invalid="true"] { border-color: var(--red); }
 }
 /* ux/monitor */
 
-/* шапка: стан з'єднання з сервером (крапка і текст) і кнопка-іконка звуку */
-.live { display: flex; align-items: center; gap: 7px; font-size: 14px; color: #fecaca; white-space: nowrap; flex: none; }
-.live.on { color: #e8e8e8; }
-.live .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid currentColor; flex: none; }
-.live.on .dot { background: var(--green); border-color: var(--green); }
+/* шапка: плашка «Немає зв'язку з сервером» (лише під час розриву) і кнопка-іконка звуку */
+.live { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap;
+  padding: 5px 12px; border-radius: 999px; font-size: 14px; font-weight: 600;
+  color: #fff; background: #b91c1c; box-shadow: 0 0 0 1px rgba(255,255,255,.12) inset; }
+.live .dot { width: 8px; height: 8px; border-radius: 50%; background: #fff; flex: none; animation: live-blink 1.2s ease-in-out infinite; }
+@keyframes live-blink { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .live .dot { animation: none; } }
 .live .short { display: none; }
 @media (max-width: 1360px) { .live .long { display: none; } .live .short { display: inline; } }
 @media (max-width: 760px) { .live .short { display: none; } }

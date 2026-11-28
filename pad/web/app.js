@@ -770,14 +770,14 @@ const Stream = {
   },
 };
 
-// Стан з'єднання браузера з сервером (WebSocket). Стан камери показує моніторинг, а не шапка.
+// Розрив з'єднання з сервером (WebSocket). Поки зв'язок є, шапка нічого не показує;
+// короткий розрив під час перепідключення (до 2 с) теж не показується.
+let liveTimer = 0;
 function setLive() {
   const el = $('#live');
-  const text = Stream.open ? "Сервер на зв'язку" : "Немає зв'язку з сервером";
-  $('.long', el).textContent = text;
-  $('.short', el).textContent = Stream.open ? "На зв'язку" : "Немає зв'язку";
-  el.title = text;
-  el.classList.toggle('on', Stream.open);
+  clearTimeout(liveTimer);
+  if (Stream.open) { el.hidden = true; return; }
+  liveTimer = setTimeout(() => { el.hidden = Stream.open; }, 2000);
 }
 
 let scheduled = false;
