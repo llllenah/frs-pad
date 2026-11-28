@@ -138,7 +138,7 @@ const PAD_RESULT = {
 function incidentView(e) {
   if (e.kind === 'unknown') {
     return { title: 'Невідома особа', head: 'ЗБІГУ З БАЗОЮ НЕМАЄ', badge: 'без збігу',
-      sub: e.similarity != null ? `збігу з базою не знайдено · подібність ${fmt(e.similarity)}`
+      sub: e.similarity != null ? `збігу з базою не знайдено, подібність ${fmt(e.similarity)}`
         : 'на момент події в базі не було доступних еталонів',
       next: 'Звірте документи особи перед рішенням про допуск.' };
   }
@@ -149,16 +149,16 @@ function incidentView(e) {
   const who = e.person_id;
   if (e.decision === 'attack') {
     return { title: `${who} – ознаки підміни обличчя`, head: 'ВИЯВЛЕНО ОЗНАКИ ПІДМІНИ', badge: 'підміна',
-      sub: `обличчя схоже на ${who}, але перевірка виявила ознаки підміни · оцінка ${fmt(e.score)}`,
+      sub: `обличчя схоже на ${who}, але перевірка виявила ознаки підміни (оцінка ${fmt(e.score)})`,
       next: 'Не підтверджуйте особу за обличчям. Перегляньте сеанс і звірте документи.' };
   }
   if (e.decision === 'failed') {
     return { title: `${who} – перевірку не завершено`, head: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО', badge: 'не завершено',
-      sub: `${failReasonText(e.reason)} · особу не підтверджено`,
+      sub: `${failReasonText(e.reason)}, особу не підтверджено`,
       next: 'Повторіть перевірку або звірте документи особи.' };
   }
   return { title: `${who} – ознак підміни не виявлено`, head: 'ПЕРЕВІРКУ ПРОЙДЕНО', badge: 'пройдено',
-    sub: `дії виконано, ознак підміни немає · оцінка ${fmt(e.score)}`,
+    sub: `дії виконано, ознак підміни немає (оцінка ${fmt(e.score)})`,
     next: 'Рішення про допуск приймає охоронець.' };
 }
 
@@ -204,7 +204,7 @@ const Popups = {
       : `<button class="btn sm" data-act="details">Деталі</button>`;
     el.innerHTML = `${thumb(e)}
       <div class="txt"><b>${esc(v.head)}</b><span>${esc(v.title)}</span>
-        <small>${esc(e.time)} · ${esc(v.sub)}</small><small class="next">${esc(v.next)}</small></div>
+        <small>${esc(e.time)}, ${esc(v.sub)}</small><small class="next">${esc(v.next)}</small></div>
       <div class="acts">${action}<button class="btn sm" data-act="close">Закрити сповіщення</button></div>`;
     el.addEventListener('click', ev => {
       const act = ev.target.closest('[data-act]');
@@ -288,9 +288,9 @@ function incidentRow(e) {
   const value = e.kind === 'pad' ? (e.score != null ? `оцінка ${fmt(e.score)}` : failReasonText(e.reason))
     : `подібність ${fmt(e.similarity)}`;
   const title = e.kind === 'unknown' ? v.title : e.kind === 'known' ? e.person_id : `${e.person_id} – перевірка`;
-  li.title = `${v.title} · ${v.sub}`;
-  li.setAttribute('aria-label', `${e.time} · ${v.title} · ${v.badge}. Відкрити подробиці`);
-  li.innerHTML = `${thumb(e)}<div class="txt"><b>${esc(title)}</b><small>${esc(e.time)} · ${esc(value)}</small></div>
+  li.title = `${v.title}: ${v.sub}`;
+  li.setAttribute('aria-label', `${e.time}, ${v.title}, ${v.badge}. Відкрити подробиці`);
+  li.innerHTML = `${thumb(e)}<div class="txt"><b>${esc(title)}</b><small>${esc(e.time)}, ${esc(value)}</small></div>
     <span class="lvl">${esc(v.badge || e.decision || '')}</span>`;
   return li;
 }
@@ -1164,7 +1164,7 @@ function drawHand(ctx, hand, X, k) {
 // Підпис над рамкою обличчя: заявлена особа і поточна подібність s_enr.
 function boxLabel(s) {
   const f = App.frame;
-  if (!s || !isActive(s)) return f && f.box ? `обличчя · ${fmt(f.box[4])}` : '';
+  if (!s || !isActive(s)) return f && f.box ? `обличчя ${fmt(f.box[4])}` : '';
   const ser = s.series, n = ser.s_enr.length;
   let cur = null, prev = null;
   for (let i = n - 1; i >= 0; i--) {
@@ -1196,7 +1196,7 @@ function drawMonitor(canvas, m) {
     ctx.setLineDash(f.known ? [] : [10 * k + 4, 6 * k + 3]);
     ctx.strokeRect(boxLeft(x, w, W), y, w, h);
     ctx.setLineDash([]);
-    const sim = f.similarity != null ? ` · ${fmt(f.similarity)}` : '';
+    const sim = f.similarity != null ? ` ${fmt(f.similarity)}` : '';
     const label = `${f.known ? `✓ ${f.person_id}` : '? Невідома особа'}${sim}`;
     const tw = ctx.measureText(label).width;
     const lx = boxLeft(x, w, W), ly = Math.max(fs + 2 * pad, y - 2 * k);
@@ -1327,12 +1327,12 @@ function measureText(s) {
     const sideOk = m.type === 'cover_mouth' ? m.lower : m.side === m.type.slice(6);
     const covOk = m.coverage >= st.min_coverage;
     const side = m.type === 'cover_mouth' ? `Нижня частина: ${m.lower ? 'так ✓' : 'ні'}` : `Сторона: ${SIDE_TEXT[m.side] || '–'}${sideOk ? ' ✓' : ''}`;
-    return `Перекриття обличчя кистю: <b>${Math.round(m.coverage * 100)} %</b> (поріг ${Math.round(st.min_coverage * 100)} %)${covOk ? ' ✓' : ''} · ${side}`;
+    return `Перекриття обличчя кистю: <b>${Math.round(m.coverage * 100)} %</b> (поріг ${Math.round(st.min_coverage * 100)} %)${covOk ? ' ✓' : ''}, ${side}`;
   }
   if (m.type === 'turn_head') {
     return `Поворот голови: yaw <b>${m.yaw == null ? '–' : Math.round(m.yaw) + '°'}</b> (поріг ${Math.round(st.min_yaw_deg)}°)${m.ok ? ' ✓' : ''}`;
   }
-  if (m.offset == null) return 'Кисть не виявлено · проведіть рукою через середню лінію обличчя';
+  if (m.offset == null) return 'Кисть не виявлено: проведіть рукою через середню лінію обличчя';
   return `Кисть ${m.offset > 0 ? 'ліворуч' : 'праворуч'} від середньої лінії: <b>${fmt(Math.abs(m.offset))}</b> ширини обличчя`;
 }
 
@@ -1347,7 +1347,7 @@ function retryText(s) {
   const secs = Math.max(0, Math.ceil(left));
   return left < need
     ? { text: `${head}. Залишилось ${secs} с – повторна спроба може не встигнути`, late: true }
-    : { text: `${head}: попередній набір не виконано · залишилось ${secs} с`, late: false };
+    : { text: `${head}: попередній набір не виконано, залишилось ${secs} с`, late: false };
 }
 
 function renderVerify() {
@@ -1376,7 +1376,7 @@ function renderVerify() {
   $('#v-chip').hidden = !chip;
   if (chip) $('#v-chip').innerHTML = chip;
   const fps = Stream.fps();
-  $('#v-fps').textContent = f ? `${fmt(fps, 1)} · ${Math.round(f.timings.total_ms + (f.pad_ms ? f.pad_ms - f.timings.landmarks_ms : 0))} мс` : '–';
+  $('#v-fps').textContent = f ? `${fmt(fps, 1)} кадр/с, ${Math.round(f.timings.total_ms + (f.pad_ms ? f.pad_ms - f.timings.landmarks_ms : 0))} мс` : '–';
 
   // ліва колонка
   $('#v-code').textContent = s ? s.code : '–';
@@ -1533,7 +1533,7 @@ function renderMonitor() {
   const alert = mon && mon.alert;
   $('#m-alert').hidden = !alert;
   if (alert) {
-    const sim = alert.similarity != null ? ` · подібність ${fmt(alert.similarity)} < ${fmt(thr)}` : '';
+    const sim = alert.similarity != null ? `, подібність ${fmt(alert.similarity)} < ${fmt(thr)}` : '';
     $('#m-alert-sub').textContent = mon.gallery
       ? `${alert.count > 1 ? `Облич без збігу з базою: ${alert.count}` : 'Збігу з базою не знайдено'}${sim}. Звірте документи.`
       : 'База осіб порожня: обличчя немає з чим порівняти.';
@@ -1558,7 +1558,7 @@ function renderMonitor() {
     if (!x) return;
     $('.sim', li).textContent = fmt(x.similarity);
     const small = $('small', li);
-    if (small && !x.known) small.textContent = x.nearest ? `збігу немає · найближчий еталон: ${x.nearest}` : 'збігу з базою немає';
+    if (small && !x.known) small.textContent = x.nearest ? `збігу немає, найближчий еталон: ${x.nearest}` : 'збігу з базою немає';
   });
 
   // журнал інцидентів
@@ -1639,7 +1639,7 @@ function renderRecord() {
 
   const label = $('#r-pv-label');
   label.classList.toggle('rec', recording);
-  label.firstChild.textContent = recording ? '● REC · ' : '○ Попередній перегляд · ';
+  label.firstChild.textContent = recording ? '● Запис: ' : '○ Попередній перегляд: ';
   const box = $('#r-pv-instr');
   box.hidden = !s;
   if (s) {
@@ -1653,7 +1653,7 @@ function renderRecord() {
 function conditionText(r) {
   // значення беруться з анотації запису (зокрема імпортованої від учасника), тому екрануються
   const res = r.resolution ? `${String(r.resolution).split('x')[1]}p` : '–';
-  return esc(`${LIGHT_SHORT[r.lighting] || r.lighting || '–'} · ${res}`);
+  return esc(`${LIGHT_SHORT[r.lighting] || r.lighting || '–'}, ${res}`);
 }
 
 // Ручна перевірка запису дослідником (не мітка класу); автоматично не проставляється.
@@ -1689,7 +1689,7 @@ function renderLegend() {
   const parts = App.config.challenge_types.map(t => (t.id === 'turn_head'
     ? `${t.short}-Л / ${t.short}-П – поворот голови ліворуч / праворуч`
     : `${t.short} – ${lowerFirst(t.label)}`));
-  $('#r-legend').textContent = `Виклики: ${parts.join(' · ')}. S-NNNN – номер сеансу в бібліотеці за часом запису.`;
+  $('#r-legend').textContent = `Виклики: ${parts.join('; ')}. S-NNNN – номер сеансу в бібліотеці за часом запису.`;
 }
 
 async function refreshRecordings() {
@@ -1741,16 +1741,16 @@ function renderRecordingRows() {
   const viewCell = r => (r.reviewable ? `<td><button class="btn sm" data-open-review="${esc(r.name)}"
     title="Відео сеансу з графіком подібності і викликами">Переглянути</button></td>` : '<td></td>');
   // зв'язок ідентифікаторів: S-NNNN у списку, учасник і № сеансу, ім'я теки запису
-  const link = r => `${r.id} – номер сеансу в бібліотеці (за часом запису) · файл ${r.name}`;
+  const link = r => `${r.id} – номер сеансу в бібліотеці (за часом запису), файл ${r.name}`;
   body.innerHTML = rows.length ? rows.map(r => {
     if (!r.presentation_type) {
       return `<tr><td class="mono" title="${esc(link(r))}">${r.id}</td><td>${esc(r.participant)}</td><td colspan="6" class="muted">${esc(r.name)}</td><td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
     }
     const attack = r.presentation_type === 'attack';
     const sess = r.layout === 'imported' && r.session_index
-      ? ` <span class="muted" title="сеанс ${esc(r.session_index)} у записі ${esc(r.recording)}">· с${esc(r.session_index)}</span>` : '';
-    const codes = r.challenges.map(c => `<abbr title="${esc(names[c] || c)}">${esc(c)}</abbr>`).join(' · ');
-    return `<tr title="${esc(link(r))}${r.score != null ? ' · оцінка ' + fmt(r.score) : ''}">
+      ? ` <span class="muted" title="сеанс ${esc(r.session_index)} у записі ${esc(r.recording)}">(с${esc(r.session_index)})</span>` : '';
+    const codes = r.challenges.map(c => `<abbr title="${esc(names[c] || c)}">${esc(c)}</abbr>`).join(', ');
+    return `<tr title="${esc(link(r))}${r.score != null ? ', оцінка ' + fmt(r.score) : ''}">
       <td class="mono">${r.id}</td><td>${esc(r.participant)}${sess}</td>
       <td><span class="badge ${attack ? 'attack' : ''}">${attack ? 'Атака' : 'Справжнє'}</span></td>
       <td>${attack ? esc(toolLabel(r.swap_tool)) : '–'}</td>
@@ -1919,7 +1919,7 @@ const Review = {
     if (!n) return;
     $('#rv-load-bar').style.width = `${Math.round(this.loaded / n * 100)}%`;
     const text = this.loading
-      ? `Завантаження кадрів: ${this.loaded} з ${n}${this.waiting ? ' · очікування наступних кадрів…' : ''}`
+      ? `Завантаження кадрів: ${this.loaded} з ${n}${this.waiting ? ', очікування наступних кадрів…' : ''}`
       : miss ? `${miss} ${plural(miss, FRAME_WORDS)} не завантажено` : '';
     $('#rv-load-text').textContent = text;
     $('#rv-retry').hidden = this.loading || !miss;
@@ -1954,12 +1954,12 @@ const Review = {
   // Зв'язок ідентифікаторів: S-NNNN зі списку записів, учасник і № сеансу, ім'я теки запису.
   renderHeader(m) {
     if (m.layout === 'memory') {
-      $('#rv-id').textContent = `${m.code || m.uid} · ${m.claimed_identity || '–'}`;
+      $('#rv-id').textContent = `${m.code || m.uid} (${m.claimed_identity || '–'})`;
       $('#rv-uid').textContent = '';
       return;
     }
     const who = m.participant ? `${m.participant}${m.session_index ? `, сеанс ${m.session_index}` : ''}` : '';
-    $('#rv-id').textContent = [m.id, who].filter(Boolean).join(' · ') || m.uid;
+    $('#rv-id').textContent = (who ? `${m.id} (${who})` : m.id) || m.uid;
     $('#rv-uid').textContent = `файл ${m.uid}`;
   },
 
@@ -1967,7 +1967,7 @@ const Review = {
     const m = this.meta;
     if (!m) return 'Запис сеансу';
     const who = m.participant ? `учасник ${m.participant}` : `заявлена особа ${m.claimed_identity || '–'}`;
-    return `${LAYOUT_TEXT[m.layout] || m.layout} · ${who} · кадрів ${m.frames.count}`;
+    return `${LAYOUT_TEXT[m.layout] || m.layout}, ${who}, кадрів ${m.frames.count}`;
   },
 
   play() {
@@ -2058,7 +2058,7 @@ const Review = {
     if (cur) {
       const same = chs.filter(c => c.attempt === cur.attempt);
       const att = Math.max(...chs.map(c => c.attempt)) > 1 ? `спроба ${cur.attempt}, ` : '';
-      return { c: cur, text: `${att}виклик ${same.indexOf(cur) + 1} з ${same.length}: ${cur.name} · ${cur.performed ? 'виконано ✓' : 'не виконано ×'}` };
+      return { c: cur, text: `${att}виклик ${same.indexOf(cur) + 1} з ${same.length}: ${cur.name}, ${cur.performed ? 'виконано ✓' : 'не виконано ×'}` };
     }
     if (!chs.length || tau < chs[0].t_start) return { c: null, text: 'Початок сеансу: погляд у камеру' };
     if (tau > chs[chs.length - 1].t_end) return { c: null, text: 'Після останнього виклику' };
@@ -2079,7 +2079,7 @@ const Review = {
     let k = -1;
     for (let i = 0; i < st.length && st[i] <= this.tau + 1e-6; i++) k = i;
     const sref = k >= 0 ? m.series.s_ref[k] : null;
-    $('#rv-sim').textContent = sref == null ? '–' : `s_ref ${fmt(sref)} · s_enr ${fmt(m.series.s_enr[k])}`;
+    $('#rv-sim').textContent = sref == null ? '–' : `s_ref ${fmt(sref)}; s_enr ${fmt(m.series.s_enr[k])}`;
     $$('#rv-challenges li[data-i]').forEach(li => li.classList.toggle('current', cur.c != null && +li.dataset.i === m.challenges.indexOf(cur.c)));
     drawReviewChart($('#rv-chart'), this);
     this.draw();
@@ -2110,10 +2110,10 @@ const Review = {
     $('#rv-challenges').innerHTML = m.challenges.length ? m.challenges.map((c, i) => {
       const sc = c.score != null ? `оцінка ${fmt(c.score)}` : c.model_score != null ? `оцінка моделі ${fmt(c.model_score)}` : '';
       const span = c.t_start != null ? `${fmt(c.t_start, 1)}–${fmt(c.t_end, 1)} с` : '–';
-      const att = c.attempt > 1 ? `спроба ${c.attempt} · ` : '';
+      const att = c.attempt > 1 ? `спроба ${c.attempt}, ` : '';
       return `<li data-i="${i}" class="${c.performed ? 'done' : 'failed'}" title="Перейти до виклику">
         <span class="ico">${c.performed ? '✓' : '×'}</span>
-        <span>${esc(c.name)}<small>${att}${span} · ${c.performed ? 'виконано' : 'не виконано'}${sc ? ' · ' + sc : ''}</small></span></li>`;
+        <span>${esc(c.name)}<small>${att}${span}, ${c.performed ? 'виконано' : 'не виконано'}${sc ? ', ' + sc : ''}</small></span></li>`;
     }).join('') : '<li class="empty">викликів немає</li>';
     // мітка набору даних: що насправді було в записі
     let truth = 'Живий сеанс верифікації – мітки набору немає';
@@ -2429,7 +2429,7 @@ function addPersonCamera() {
 }
 
 function renderPersons() {
-  drawFrame($('#p-canvas'), App.frame, App.frame && App.frame.box ? `обличчя · ${fmt(App.frame.box[4])}` : '');
+  drawFrame($('#p-canvas'), App.frame, App.frame && App.frame.box ? `обличчя ${fmt(App.frame.box[4])}` : '');
   const state = sourceState();
   $('#p-pv-center').hidden = Cam.active;
   $('#p-pv-text').textContent = state === 'lost' ? "Камеру від'єднано" : Cam.error ? Cam.error : 'Камеру не ввімкнено';

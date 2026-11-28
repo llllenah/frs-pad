@@ -212,7 +212,7 @@
         <dt>Сеанс</dt><dd class="mono" id="v-code">–</dd>
         <dt>Стан</dt><dd id="v-state">–</dd>
         <dt>Еталон</dt><dd id="v-stored">–</dd>
-        <dt>Оцінка атаки</dt><dd><b id="d-score">–</b> · поріг <b id="d-threshold">–</b></dd>
+        <dt>Оцінка атаки</dt><dd><b id="d-score">–</b> (поріг <b id="d-threshold">–</b>)</dd>
       </dl>
       <div class="bar"><i id="d-bar"></i></div>
       <div class="muted v-chip" id="v-chip" hidden></div>
@@ -232,7 +232,7 @@
 
       <h4>Швидкодія</h4>
       <dl class="kv perf">
-        <dt>FPS · кадр</dt><dd class="mono" id="v-fps">–</dd>
+        <dt>Швидкодія</dt><dd class="mono" id="v-fps">–</dd>
         <dt>Детекція / ембединг</dt><dd id="p-det">–</dd>
         <dt>Модуль виявлення атак</dt><dd id="p-pad">–</dd>
         <dt>Класифікатор</dt><dd id="p-lat">–</dd>
@@ -249,7 +249,7 @@
     <div class="plain" id="r-summary">
       <div>Учасників: <b id="s-participants">–</b></div>
       <div>Сеансів: <b id="s-sessions">–</b></div>
-      <div>справжніх: <b id="s-bona">–</b> · атак: <b id="s-attack">–</b></div>
+      <div>справжніх: <b id="s-bona">–</b>, атак: <b id="s-attack">–</b></div>
       <div>Інструментів: <b id="s-tools">–</b></div>
       <div>Цільових облич: <b id="s-targets">–</b></div>
       <div title="Ручна перевірка запису дослідником, не мітка класу">Перевірено вручну: <b id="s-reviewed">–</b></div>
@@ -314,7 +314,7 @@
         <div class="checks" id="r-types"></div>
         <div class="preview">
           <canvas class="frame blur" id="r-canvas"></canvas>
-          <div class="pv-label" id="r-pv-label">○ Попередній перегляд · <span id="r-source-label">камеру не ввімкнено</span></div>
+          <div class="pv-label" id="r-pv-label">○ Попередній перегляд: <span id="r-source-label">камеру не ввімкнено</span></div>
           <label class="pv-blur"><input type="checkbox" id="r-blur" checked> приховати обличчя</label>
           <div class="pv-center" id="r-pv-center">
             <div>Відеопотік (обличчя приховано)</div>
@@ -652,7 +652,7 @@
     <div class="decision idle" id="rv-decision">
       <small id="rv-d-caption">–</small>
       <strong id="rv-d-title">–</strong>
-      <div class="sub">оцінка атаки <b id="rv-d-score">–</b> · поріг <b id="rv-d-threshold">–</b></div>
+      <div class="sub">оцінка атаки <b id="rv-d-score">–</b> (поріг <b id="rv-d-threshold">–</b>)</div>
       <div class="bar"><i id="rv-d-bar"></i></div>
       <div class="lat" id="rv-d-note"></div>
     </div>
