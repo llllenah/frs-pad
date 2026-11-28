@@ -585,3 +585,70 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .s-types .muted { font-family: var(--mono); font-size: 13px; }
 .card > details.tech:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
 .card > details.tech:first-child > summary { margin-top: 0; }
+/* ux/verify */
+
+/* верифікація: на першому плані особа, інструкція, таймер, кнопка і результат */
+#view-verify label.cap { display: block; }
+#v-person-info { font-size: 14px; }
+.v-session-time { margin-top: 8px; font-size: 14px; }
+.v-session-time:empty { display: none; }
+.attempt.warn { color: var(--amber); font-weight: 600; }
+.stall {
+  position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); max-width: calc(100% - 44px);
+  background: #fff; color: #000; border: 2px solid var(--amber); border-radius: 8px; padding: 8px 15px;
+  font-size: 15.5px; font-weight: 600;
+}
+.decision .next { font-size: 15px; font-weight: 600; margin-top: 4px; }
+.decision .lat { font-size: 13.5px; }
+.decision .lat:empty { display: none; }
+#view-verify .right .actions { margin-top: 0; padding-top: 0; }
+#view-verify .right details.tech h4 { margin: 14px 0 6px; font-size: 14px; }
+#view-verify .right details.tech .kv { font-size: 13.5px; row-gap: 4px; }
+#view-verify .right details.tech .bar { height: 6px; margin-top: 6px; }
+.v-chip { font-size: 13.5px; margin-top: 8px; }
+.small-note { font-size: 13px; margin: 8px 0 0; }
+.center > details.v-chart-tech { margin: 0; padding: 2px 20px 0; border-top: 1px solid var(--line); background: #fff; }
+.center > details.v-chart-tech > summary { margin: 8px 0; }
+.center > details.v-chart-tech .chart { border-top: 0; padding: 0 0 8px; }
+
+/* записи: вкладки, фільтри, легенда */
+.r-tabs { display: flex; gap: 6px; margin: -6px 0 18px; }
+.r-tabs .btn.on, .r-tabs .btn.on:hover:not(:disabled) { background: #000; color: #fff; }
+.r-libhead { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+.r-libhead h2 { margin: 0; }
+.r-examples { display: flex; gap: 6px; flex-wrap: wrap; }
+.r-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 160px)) minmax(0, 1fr); gap: 12px; margin-bottom: 6px; }
+.r-filters label.f {
+  display: flex; flex-direction: column; gap: 6px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.r-filters label.f > * { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text); font-size: 14.5px; }
+.r-legend { margin-top: 10px; }
+#r-table abbr { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.form .f.static {
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 6px;
+  font-size: 12.5px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted);
+}
+.form .f.static > span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text); font-size: 15px; min-height: 30px; display: flex; align-items: center; }
+#r-summary .hint.small { margin-top: -4px; }
+
+/* перегляд сеансу: ідентифікатори, прогрес завантаження */
+.rv-id { font-weight: 700; font-size: 16px; margin-bottom: 4px; }
+.rv-uid:empty { display: none; }
+.rv-load { display: flex; align-items: center; gap: 12px; padding: 6px 20px 8px; background: #fff; font-size: 13.5px; color: var(--muted); }
+.rv-load .bar { flex: 0 0 180px; margin-top: 0; height: 6px; }
+.spinner {
+  width: 30px; height: 30px; border-radius: 50%; border: 3px solid #555; border-top-color: #fff;
+  animation: rv-spin .9s linear infinite;
+}
+@keyframes rv-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
+#view-review .right details.tech .kv { font-size: 13.5px; row-gap: 4px; }
+
+@media (max-width: 1180px) {
+  .r-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .r-filters { grid-template-columns: 1fr; }
+  .rv-load .bar { flex-basis: 100px; }
+}

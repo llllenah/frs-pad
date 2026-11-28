@@ -29,13 +29,21 @@ log = logging.getLogger(__name__)
 #: Найменша кількість кадрів з упевненістю >= min_det_score для еталона.
 MIN_REFERENCE_FRAMES = 3
 
+#: Причини незавершеної перевірки для екранної форми; {limit} – гранична тривалість сеансу, с.
 FAILURE_TEXT = {
-    "timeout": "перевищено тривалість сеансу",
+    "timeout": "вичерпано час перевірки ({limit} с)",
     "no_face": "обличчя не виявлено",
-    "not_performed": "виклики не виконано",
+    "not_performed": "дії не виконано",
+    "insufficient_data": "недостатньо даних для рішення – повторіть перевірку",
     "identity_mismatch": "обличчя не відповідає заявленій особі",
     "error": "збій модуля виявлення атак",
 }
+
+
+def failure_text(reason: str | None, limit: float) -> str:
+    """Причина незавершеної перевірки звичайними словами (ліміт часу – з налаштувань)."""
+    text = FAILURE_TEXT.get(reason or "", "")
+    return text.format(limit=f"{limit:g}".replace(".", ","))
 
 
 class VerificationSession:
@@ -165,7 +173,7 @@ class SessionManager:
         if st in (SessionState.CREATED, SessionState.REFERENCE):
             info["instruction"] = "Дивіться прямо в камеру"
         elif st == SessionState.GENERATING:
-            info["instruction"] = (f"Новий набір викликів (спроба {session.attempt_no})"
+            info["instruction"] = (f"Новий набір дій (спроба {session.attempt_no})"
                                    if session.attempt_no > 1 else "Приготуйтеся")
         elif st == SessionState.CHALLENGE and session.current is not None:
             ch = session.current
@@ -177,11 +185,11 @@ class SessionManager:
             info["instruction"] = "Опустіть руку і дивіться прямо в камеру"
             info["progress"] = 1.0
         elif st == SessionState.FAILED:
-            info["instruction"] = "Не пройдено: " + FAILURE_TEXT.get(session.failure_reason, "")
+            info["instruction"] = "Перевірку не завершено: " + failure_text(session.failure_reason, limit)
         elif st == SessionState.ATTACK:
-            info["instruction"] = "Атака підміни обличчя"
+            info["instruction"] = "Виявлено ознаки підміни"
         elif st == SessionState.BONA_FIDE:
-            info["instruction"] = "Справжнє подання"
+            info["instruction"] = "Ознак підміни не виявлено"
         else:
             info["instruction"] = ""
         return info
@@ -280,7 +288,7 @@ class SessionManager:
                 ch.features = self.features.extract(s, ch)
             except InsufficientDataError as exc:
                 log.info("ознаки не обчислено: %s", exc)
-                self._not_performed(s, t)
+                self._not_performed(s, t, "insufficient_data")
                 return
             s.index += 1
             if s.index < len(s.challenges):
@@ -298,7 +306,12 @@ class SessionManager:
         self._fail(s, t, "timeout")
         return True
 
-    def _not_performed(self, s: VerificationSession, t: float) -> None:
+    def _not_performed(self, s: VerificationSession, t: float, reason: str = "not_performed") -> None:
+        """Спробу не зараховано: новий набір дій або, якщо повтори вичерпано, «failed».
+
+        reason – причина на випадок вичерпаних повторів: not_performed (дію не виконано) або
+        insufficient_data (дію виконано, але ознак за кадрами не обчислено).
+        """
         s.attempts.append([ch.summary() for ch in s.challenges[: s.index + 1]])
         if s.attempt_no - 1 < self.settings.max_retries:
             s.attempt_no += 1
@@ -307,10 +320,11 @@ class SessionManager:
             s.index = 0
             self._enter(s, SessionState.GENERATING, t)
         else:
-            self._fail(s, t, "not_performed")
+            self._fail(s, t, reason, attempt_logged=True)
 
-    def _fail(self, s: VerificationSession, t: float, reason: str, detail: str | None = None) -> None:
-        if s.challenges and reason != "not_performed":
+    def _fail(self, s: VerificationSession, t: float, reason: str, detail: str | None = None,
+              attempt_logged: bool = False) -> None:
+        if s.challenges and not attempt_logged:
             s.attempts.append([ch.summary() for ch in s.challenges[: s.index + 1]])
         s.failure_reason = reason
         self._enter(s, SessionState.FAILED, t)
