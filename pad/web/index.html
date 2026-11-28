@@ -135,12 +135,11 @@
     <h3 class="cap">Сеанс верифікації</h3>
     <div class="card">
       <label class="cap small" for="v-person">Особа з бази</label>
-      <input id="v-person" class="person-name" list="persons" value="P01" spellcheck="false" autocomplete="off"
-             title="Ідентифікатор особи з бази осіб, яку потрібно перевірити">
+      <select id="v-person" class="person-name" title="Особа з бази осіб, яку потрібно перевірити"></select>
       <div class="muted" id="v-person-info"></div>
       <div class="row admin-only">
-        <button id="v-enroll" class="btn sm" title="Еталон за 30 кадрами з камери">Створити еталон із камери</button>
-        <label class="btn sm file-btn" title="Еталон з фотографії (наприклад, цільового обличчя)">Додати з фото
+        <button id="v-enroll" class="btn sm" title="Новий еталон обраної особи за 30 кадрами з камери">Оновити еталон із камери</button>
+        <label class="btn sm file-btn" title="Новий еталон обраної особи з фотографії">Оновити з фото
           <input id="v-photo" type="file" accept="image/jpeg,image/png"></label>
       </div>
       <div class="muted v-session-time" id="v-session-time" role="timer"></div>

@@ -953,12 +953,24 @@ function checkPerson(pid, from) {
   }
   if (App.session?.mode === 'verify') App.session = null;
   App.verifyFrom = from;
-  $('#v-person').value = pid;
+  App.wantPerson = pid;
+  fillPersonSelect();
   renderPersonInfo();
   location.hash = '#/verify';
 }
 
 // ----- еталони -----
+
+// Список «Особа з бази»: усі особи з еталоном; обрана лишається обраною після оновлення бази.
+function fillPersonSelect() {
+  const sel = $('#v-person');
+  const ids = App.persons ? App.persons.persons.map(p => p.id) : [];
+  const want = App.wantPerson || sel.value;
+  sel.innerHTML = ids.length
+    ? ids.map(id => `<option value="${esc(id)}">${esc(id)}</option>`).join('')
+    : '<option value="">база осіб порожня</option>';
+  if (ids.includes(want)) { sel.value = want; App.wantPerson = null; }
+}
 
 function selectedPerson() {
   const id = $('#v-person').value.trim();
@@ -1120,7 +1132,11 @@ function drawFrame(canvas, m, label) {
       ctx.fill();
     }
   }
-  if (m.box) {
+  // без сеансу всі обличчя однакові: кольорові рамки з найближчим еталоном бази;
+  // біла рамка – лише обличчя, яке зараз перевіряється
+  const faces = m.faces || [];
+  const plain = !label && faces.length > 0;
+  if (m.box && !plain) {
     const [x, y, w, h] = m.box;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = Math.max(1.5, 2.5 * k);
@@ -1141,8 +1157,8 @@ function drawFrame(canvas, m, label) {
   const hands = m.hands && m.hands.length ? m.hands : (m.hand ? [m.hand] : []);
   for (const hand of hands) drawHand(ctx, hand, X, k);
   // інші люди в кадрі: хто це за базою; виклики перевіряються лише в обличчя з білою рамкою
-  const others = (m.faces || []).filter(f => !f.target);
-  if (others.length) drawIdentities(canvas, others, true);
+  const others = plain ? faces : faces.filter(f => !f.target);
+  if (others.length) drawIdentities(canvas, others, !plain);
 }
 
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -1166,11 +1182,7 @@ function drawHand(ctx, hand, X, k) {
 
 // Підпис над рамкою обличчя: заявлена особа і поточна подібність s_enr.
 function boxLabel(s) {
-  const f = App.frame;
-  if (!s || !isActive(s)) {
-    const me = f && f.faces ? f.faces.find(x => x.target) : null;
-    return me ? identityText(me) : '';
-  }
+  if (!s || !isActive(s)) return '';
   const ser = s.series, n = ser.s_enr.length;
   let cur = null, prev = null;
   for (let i = n - 1; i >= 0; i--) {
@@ -2360,6 +2372,7 @@ async function refreshPersons() {
   }
   const d = App.persons;
   $('#persons').innerHTML = d ? d.persons.map(p => `<option value="${esc(p.id)}">`).join('') : '';
+  fillPersonSelect();
   const n = stored => (d ? d.persons.filter(p => stored.includes(p.stored)).length : '–');
   $('#p-enc').textContent = n(['encrypted']);
   $('#p-mem').textContent = n(['memory', 'plain']);
@@ -2831,7 +2844,7 @@ function bind() {
   $$('.source-select').forEach(sel => sel.addEventListener('change', () => {
     if (sel.value === 'pick-file') { sel.value = Cam.deviceId || ''; pickFile(); } else if (sel.value && sel.value !== 'file') Cam.start(sel.value);
   }));
-  $('#v-person').addEventListener('input', renderPersonInfo);
+  $('#v-person').addEventListener('change', () => { App.wantPerson = null; renderPersonInfo(); render(); });
   $('#m-event-search').addEventListener('input', renderIncidents);
   $('#m-reload').addEventListener('click', () => Stream.send({ cmd: 'monitor', on: true }));
   $('#m-cam-on').addEventListener('click', () => Cam.restart());
