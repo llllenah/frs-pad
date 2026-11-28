@@ -292,17 +292,31 @@ function renderIncidents() {
 
 // ----- службові -----
 
+const NETWORK_ERROR = 'Немає зв\'язку з сервером. Перевірте, чи він запущений.';
+const SERVER_ERROR = 'Сервер не зміг виконати дію. Спробуйте ще раз.';
+
 async function api(path, opts = {}) {
   const headers = opts.json ? { 'Content-Type': 'application/json' } : {};
-  const r = await fetch(path, { method: opts.method || (opts.json || opts.body ? 'POST' : 'GET'), headers,
-    body: opts.json ? JSON.stringify(opts.json) : opts.body });
+  let r;
+  try {
+    r = await fetch(path, { method: opts.method || (opts.json || opts.body ? 'POST' : 'GET'), headers,
+      body: opts.json ? JSON.stringify(opts.json) : opts.body, signal: opts.signal });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    // fetch відхиляється з TypeError («Failed to fetch»), коли сервер зупинено або мережа недоступна
+    const err = new Error(NETWORK_ERROR);
+    err.status = 0;
+    err.network = true;
+    throw err;
+  }
   let data = null;
   try { data = await r.json(); } catch (_) { /* тіло без JSON */ }
   if (!r.ok) {
     const d = data && data.detail;
     // помилки перевірки FastAPI (422) приходять англійською: показується лише назва поля
     const field = x => (x.loc && x.loc.length ? `некоректне значення поля «${x.loc[x.loc.length - 1]}»` : 'некоректні дані');
-    const err = new Error(typeof d === 'string' ? d : Array.isArray(d) ? d.map(field).join('; ') : `помилка сервера (код ${r.status})`);
+    const err = new Error(typeof d === 'string' ? d : Array.isArray(d) ? d.map(field).join('; ')
+      : r.status >= 500 ? SERVER_ERROR : `помилка сервера (код ${r.status})`);
     err.status = r.status;
     // строк токена минув, сесію завершено або обліковий запис заблоковано – знову форма входу
     if (r.status === 401 && !path.startsWith('/api/auth/') && App.user) Auth.showLogin(err.message);
@@ -323,7 +337,7 @@ function readAuthError() {
   url.searchParams.delete('auth_error');
   history.replaceState(history.state, '', url);
   switch (error) {
-    case 'google_denied': return 'Не вдалося увійти через Google. Перевірте, чи адміністратор створив обліковий запис для вашої адреси Google.';
+    case 'google_denied': return 'Не вдалося увійти через Google. Щоб отримати доступ, зверніться до адміністратора.';
     case 'google_cancelled': return 'Вхід через Google скасовано.';
     case 'google_locked': return 'Забагато невдалих спроб входу. Спробуйте пізніше.';
     case 'google_unavailable': return 'Вхід через Google тимчасово недоступний. Спробуйте ще раз або увійдіть із паролем.';
@@ -340,6 +354,63 @@ function setPasswordVisible(input, visible) {
   eye.setAttribute('aria-pressed', String(visible));
   eye.setAttribute('aria-label', label);
   eye.title = label;
+}
+
+// Правило пароля сервера (pad/auth.py, check_password): не менше 8 символів, велика літера, цифра, до 72 байт.
+const PW_RULES = {
+  len: v => [...v].length >= 8,
+  upper: v => /\p{Lu}/u.test(v),
+  digit: v => /\p{Nd}/u.test(v),
+};
+
+// Галочки під полем пароля оновлюються під час введення.
+function showPasswordRules(input) {
+  const box = $(`.pw-rules[data-rules-for="${input.id}"]`);
+  if (!box) return;
+  for (const item of $$('[data-rule]', box)) {
+    const ok = PW_RULES[item.dataset.rule](input.value);
+    item.classList.toggle('ok', ok);
+    let state = item.querySelector('.sr-only');
+    if (!state) {
+      state = document.createElement('span');
+      state.className = 'sr-only';
+      item.append(state);
+    }
+    state.textContent = ok ? ' – виконано' : ' – не виконано';
+  }
+}
+
+function passwordProblem(value) {
+  if (!value) return 'Вкажіть пароль';
+  if (!Object.values(PW_RULES).every(rule => rule(value))) return 'Пароль має відповідати всім вимогам вище';
+  if (new TextEncoder().encode(value).length > 72) return 'Пароль задовгий: до 72 байт';
+  return '';
+}
+
+// Помилка біля поля: елемент #<id>-error з role="alert".
+function fieldError(input, message = '') {
+  const box = document.getElementById(`${input.id}-error`);
+  if (box) {
+    box.hidden = !message;
+    box.textContent = message;
+  }
+  if (message) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
+// Кнопка під час запиту: інший текст, повторне натискання заблоковане.
+function setBusy(button, busy, text = '') {
+  if (busy) {
+    button.dataset.idleText = button.textContent;
+    button.textContent = text;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+  } else {
+    if (button.dataset.idleText) button.textContent = button.dataset.idleText;
+    delete button.dataset.idleText;
+    button.disabled = false;
+    button.removeAttribute('aria-busy');
+  }
 }
 
 const Auth = {
@@ -363,21 +434,31 @@ const Auth = {
     box.hidden = !message;
     box.textContent = message;
   },
+  // Кнопка Google – лише на адресі, зареєстрованій в Google Cloud; з іншої адреси – посилання на неї.
   async loadProviders() {
-    let status = '';
-    let google = false;
-    try {
-      const providers = await api('/api/auth/providers');
-      google = providers?.google === true;
-    } catch (_) {
-      status = 'Не вдалося перевірити доступність входу через Google.';
+    let providers = null;
+    try { providers = await api('/api/auth/providers'); } catch (_) { /* без відомостей блок Google не показується */ }
+    const google = providers?.google === true;
+    let link = null;
+    if (!google && typeof providers?.google_origin === 'string') {
+      try { link = new URL(location.pathname + location.hash, providers.google_origin); } catch (_) { link = null; }
+      if (link && !['http:', 'https:'].includes(link.protocol)) link = null;
     }
-    $('#l-provider').hidden = false;
+    // Google не налаштовано: немає ні кнопки, ні порожнього роздільника
+    $('#l-provider').hidden = !google && !link;
     $('#l-google').hidden = !google;
-    $('#l-google-status').textContent = status;
+    const status = $('#l-google-status');
+    status.textContent = '';
+    if (link) {
+      const a = document.createElement('a');
+      a.href = link.href;
+      a.textContent = link.host;
+      status.append('Вхід через Google працює за адресою ', a);
+    }
   },
   showLogin(message = '') {
     if (Cam.active) { Cam.stop(); cameraChanged(); }
+    $('#pw-modal').hidden = true;
     this.apply(null);
     this.setError(upperFirst(message));
     this.setPasswordVisible(false);
@@ -392,7 +473,7 @@ const Auth = {
     const emailField = $('#l-email'), passwordField = $('#l-password');
     const email = emailField.value.trim(), password = passwordField.value;
     if (!email || !password) {
-      this.setError('Вкажіть електронну пошту і пароль');
+      this.setError('Вкажіть електронну пошту та пароль');
       (email ? passwordField : emailField).focus();
       return;
     }
@@ -403,8 +484,7 @@ const Auth = {
     }
     this.setError();
     this.setPasswordVisible(false);
-    submit.disabled = true;
-    submit.textContent = 'Вхід…';
+    setBusy(submit, true, 'Входимо…');
     try {
       const r = await api('/api/auth/login', { json: { email, password, remember: $('#l-remember').checked } });
       this.setPasswordVisible(false);
@@ -413,12 +493,13 @@ const Auth = {
       if (!App.started) await start();
       else { route(); if (!Stream.open) Stream.connect(); }
     } catch (e) {
-      this.setError(upperFirst(e.message));
+      // 401 – неправильна адреса або пароль; текст не розкриває, чи існує обліковий запис.
+      // 429 – блокування після невдалих спроб: повідомлення сервера зі строком.
+      this.setError(e.status === 401 ? 'Не вдалося увійти. Перевірте пошту та пароль' : upperFirst(e.message));
       passwordField.focus();
       passwordField.select();
     } finally {
-      submit.textContent = 'Увійти';
-      submit.disabled = false;
+      setBusy(submit, false);
     }
   },
   async logout() {
@@ -1860,6 +1941,9 @@ function renderPersons() {
 
 // ----- налаштування -----
 
+// Поля порогів і назви в запиті PUT /api/settings.
+const THRESHOLD_FIELDS = { 's-rec': 'recognition_threshold', 's-pad': 'pad_threshold' };
+
 async function refreshSettings() {
   let s;
   try { s = await api('/api/settings'); } catch (e) { toast(e.message, 'err'); return; }
@@ -1867,28 +1951,104 @@ async function refreshSettings() {
 }
 
 function showSettings(s) {
+  App.settings = s;
   $('#s-rec').value = s.recognition_threshold.toFixed(2);
   $('#s-pad').value = s.pad_threshold.toFixed(2);
   $('#s-rec').readOnly = $('#s-pad').readOnly = !isAdmin();
-  $('#s-config').textContent = `У конфігурації: розпізнавання ${fmt(s.config.recognition_threshold)}, атака ${fmt(s.config.pad_threshold)}.`;
+  for (const id of Object.keys(THRESHOLD_FIELDS)) fieldError($(`#${id}`));
+  $('#s-config').textContent = `Значення за замовчуванням: розпізнавання ${fmt(s.config.recognition_threshold)}, атака ${fmt(s.config.pad_threshold)}.`;
   const kv = rows => rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
   const file = s.classifier_file ? s.classifier_file.split(/[\\/]/).slice(-2).join('/') : 'немає (базовий поріг s_ref)';
+  const types = s.challenge_types.map((t, i) =>
+    `<li>${esc(t)} <span class="muted">(${esc(s.challenge_types_short[i] || '')})</span></li>`).join('');
   $('#s-pad-info').innerHTML = kv([
     ['Викликів у сеансі', s.challenge_count], ['Тривалість виклику', `${fmt(s.duration_s, 1)} с`],
-    ['Типи викликів', s.challenge_types_short.join(' · ')], ['Повторних спроб', s.max_retries],
-    ['Гранична тривалість сеансу', `${fmt(s.session_timeout_s, 0)} с`], ['Файл класифікатора', file],
-    ['Версія моделі', s.classifier_version],
-  ]);
+    ['Повторних спроб', s.max_retries], ['Гранична тривалість сеансу', `${fmt(s.session_timeout_s, 0)} с`],
+  ]) + `<dt class="kv-full">Типи викликів</dt><dd class="kv-full"><ul class="s-types">${types}</ul></dd>`;
+  // event_gap_s: подія для тієї самої особи пишеться знову, лише якщо її не було в кадрі довше за N с
   $('#s-rec-info').innerHTML = kv([
-    ['Детектор', s.detector], ['Ембединг', s.embedder], ['Пошук', s.search],
-    ['Кадрів до події', s.confirm_frames], ['Повтор події через', `${fmt(s.event_gap_s, 0)} с`],
+    ['Кадрів до події', s.confirm_frames],
+    ['Нова подія для тієї самої особи', `не раніше ніж через ${fmt(s.event_gap_s, 0)} с після її зникнення`],
   ]);
-  $('#s-data-info').innerHTML = kv([
+  $('#s-tech-info').innerHTML = kv([
+    ['Детектор', s.detector], ['Ембединг', s.embedder], ['Пошук', s.search],
+    ['Файл класифікатора', file], ['Версія моделі', s.classifier_version],
     ['Шифрування', s.encryption.algorithm], ['Ключ PAD_DATASET_KEY', s.encryption.key_set ? 'задано' : 'не задано'],
     ['Сервер', ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) ? `${location.host} (лише цей комп'ютер)` : location.host],
     ['З\'єднання', location.protocol === 'https:' ? 'HTTPS і WSS (TLS)' : 'HTTP (без TLS)'],
     ['Вхід', Auth.enabled ? 'JWT, до 24 год, bcrypt' : 'вимкнено'],
   ]);
+  updateSettingsState();
+}
+
+// Значення поля порога: порожнє чи нечислове поле не стає нулем (Number('') === 0).
+function readThreshold(input) {
+  const v = input.valueAsNumber;
+  if (input.validity.badInput || input.value.trim() === '' || !Number.isFinite(v)) {
+    return { error: 'Вкажіть число від 0 до 1' };
+  }
+  if (!(v > 0 && v < 1)) return { error: 'Поріг має бути більшим за 0 і меншим за 1' };
+  return { value: Math.round(v * 10000) / 10000 };
+}
+
+// Значення в полях відрізняються від поточних значень сервера.
+function settingsDirty() {
+  const s = App.settings;
+  if (!s) return false;
+  const changed = (input, current) => {
+    const v = input.valueAsNumber;
+    return !Number.isFinite(v) || input.value.trim() === '' || Math.abs(v - Number(current.toFixed(2))) > 1e-9;
+  };
+  return changed($('#s-rec'), s.recognition_threshold) || changed($('#s-pad'), s.pad_threshold);
+}
+
+// «Застосувати» – лише коли є зміни; «Скинути» – коли поточні пороги відрізняються від конфігурації.
+function updateSettingsState() {
+  const s = App.settings;
+  const busy = !!App.settingsBusy;
+  const dirty = settingsDirty();
+  const atDefaults = s && s.recognition_threshold === s.config.recognition_threshold
+    && s.pad_threshold === s.config.pad_threshold;
+  $('#s-apply').disabled = busy || !dirty;
+  $('#s-reset').disabled = busy || (!dirty && !!atDefaults);
+}
+
+async function applySettings(reset) {
+  if (App.settingsBusy || !isAdmin()) return;
+  let body = { reset: true };
+  if (!reset) {
+    body = {};
+    let bad = null;
+    for (const [id, name] of Object.entries(THRESHOLD_FIELDS)) {
+      const input = $(`#${id}`), r = readThreshold(input);
+      fieldError(input, r.error || '');
+      if (r.error) bad = bad || input;
+      else body[name] = r.value;
+    }
+    if (bad) { bad.focus(); return; }
+  }
+  const button = reset ? $('#s-reset') : $('#s-apply');
+  App.settingsBusy = true;
+  updateSettingsState();
+  setBusy(button, true, reset ? 'Скидаємо…' : 'Застосовуємо…');
+  try {
+    const s = await api('/api/settings', { method: 'PUT', json: body });
+    showSettings(s);
+    if (App.config) {
+      App.config.settings.threshold = s.pad_threshold;
+      App.config.monitoring.threshold = s.recognition_threshold;
+    }
+    toast(reset ? 'Повернуто значення за замовчуванням' : 'Пороги змінено до перезапуску сервера');
+  } catch (e) {
+    // відмова сервера щодо одного з порогів показується біля відповідного поля
+    if (/розпізнавання/.test(e.message)) fieldError($('#s-rec'), upperFirst(e.message));
+    else if (/атаки/.test(e.message)) fieldError($('#s-pad'), upperFirst(e.message));
+    else toast(e.message, 'err');
+  } finally {
+    App.settingsBusy = false;
+    setBusy(button, false);
+    updateSettingsState();
+  }
 }
 
 // ----- користувачі і журнал аудиту -----
@@ -1908,37 +2068,76 @@ const changeValue = v => typeof v === 'boolean' ? (v ? 'так' : 'ні')
 const changesText = c => Object.entries(c || {}).map(([k, v]) =>
   `${CHANGE_TEXT[k] || k}: ${Array.isArray(v) ? `${changeValue(v[0])} → ${changeValue(v[1])}` : changeValue(v)}`).join('; ') || '–';
 
+const LOADING_ROW = '<tr class="empty"><td colspan="5">завантаження…</td></tr>';
+
+// Таблиця не завантажилася: причина і повторна спроба замість «завантаження…».
+function tableError(tbody, message) {
+  tbody.innerHTML = `<tr class="empty load-error"><td colspan="5"><span>Не вдалося завантажити: ${esc(lowerFirst(message))}</span>
+    <button class="btn sm" type="button" data-retry>Спробувати знову</button></td></tr>`;
+  tbody.querySelector('[data-retry]').addEventListener('click', () => {
+    $('#u-table tbody').innerHTML = $('#a-table tbody').innerHTML = LOADING_ROW;
+    App.users = null;
+    refreshUsers();
+  });
+}
+
 async function refreshUsers() {
-  let users, audit;
-  try { [users, audit] = await Promise.all([api('/api/users'), api('/api/audit')]); } catch (e) { toast(e.message, 'err'); return; }
+  const [users, audit] = await Promise.allSettled([api('/api/users'), api('/api/audit')]);
   if (App.view !== 'users') return;
-  App.users = users;
-  renderUsersTable();
-  $('#a-table tbody').innerHTML = audit.map(a => `<tr>
-      <td class="mono">${esc(fmtDateTime(a.time))}</td><td>${esc(a.user || 'командний рядок')}</td>
-      <td>${esc(ACTION_TEXT[a.action] || a.action)}</td><td class="mono">${esc(VALUE_TEXT[a.target] || a.target)}</td><td>${esc(changesText(a.changes))}</td>
-    </tr>`).join('') || '<tr class="empty"><td colspan="5">змін ще не було</td></tr>';
+  if (users.status === 'fulfilled') {
+    App.users = users.value;
+    renderUsersTable();
+  } else {
+    App.users = null;
+    tableError($('#u-table tbody'), users.reason.message);
+  }
+  if (audit.status === 'fulfilled') {
+    $('#a-table tbody').innerHTML = audit.value.map(a => `<tr>
+        <td class="mono">${esc(fmtDateTime(a.time))}</td><td>${esc(a.user || 'командний рядок')}</td>
+        <td>${esc(ACTION_TEXT[a.action] || a.action)}</td><td class="mono">${esc(VALUE_TEXT[a.target] || a.target)}</td><td>${esc(changesText(a.changes))}</td>
+      </tr>`).join('') || '<tr class="empty"><td colspan="5">змін ще не було</td></tr>';
+  } else {
+    tableError($('#a-table tbody'), audit.reason.message);
+  }
 }
 
 // Таблиця облікових записів з пошуком за поштою (FR-07).
 function renderUsersTable() {
+  if (!App.users) return;   // ще завантажується або помилка завантаження – рядок стану лишається
   const me = App.user && App.user.email;
   const q = $('#u-search').value.trim().toLowerCase();
-  const users = (App.users || []).filter(u => !q || u.email.includes(q));
-  $('#u-table tbody').innerHTML = users.map(u => `<tr data-email="${esc(u.email)}">
-      <td><b>${esc(u.email)}</b>${u.email === me ? ' <span class="tag">ви</span>' : ''}</td>
-      <td><select class="role" data-u-role aria-label="Роль ${esc(u.email)}">${Object.entries(ROLE_TEXT).map(([r, t]) =>
-        `<option value="${r}"${u.role === r ? ' selected' : ''}>${t}</option>`).join('')}</select></td>
+  const users = App.users.filter(u => !q || u.email.includes(q));
+  $('#u-table tbody').innerHTML = users.map(u => {
+    const own = u.email === me;
+    const select = `<select class="role" data-u-role aria-label="Роль ${esc(u.email)}"${own ? ' disabled' : ''}>${Object.entries(ROLE_TEXT).map(([r, t]) =>
+      `<option value="${r}"${u.role === r ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
+    return `<tr data-email="${esc(u.email)}">
+      <td><b>${esc(u.email)}</b>${own ? ' <span class="tag">ви</span>' : ''}</td>
+      <td>${own ? `<span class="role-own" title="Свою роль змінити не можна">${select}</span>` : select}</td>
       <td>${u.active ? 'активний' : '<span class="state-off">заблоковано</span>'}</td>
       <td class="mono">${esc(fmtDateTime(u.created).slice(0, 10))}</td>
-      <td class="acts"><button class="btn sm" data-u-pw>Пароль</button>${u.email === me ? ''
-        : `<button class="btn sm" data-u-active="${u.active ? 0 : 1}">${u.active ? 'Заблокувати' : 'Розблокувати'}</button>`}</td>
-    </tr>`).join('') || `<tr class="empty"><td colspan="5">${q ? 'нічого не знайдено' : 'облікових записів немає'}</td></tr>`;
+      <td class="acts"><button class="btn sm" type="button" data-u-pw>Змінити пароль</button>${own ? ''
+        : `<button class="btn sm" type="button" data-u-active="${u.active ? 0 : 1}">${u.active ? 'Заблокувати' : 'Розблокувати'}</button>`}</td>
+    </tr>`;
+  }).join('') || `<tr class="empty"><td colspan="5">${q ? 'нічого не знайдено' : 'облікових записів немає'}</td></tr>`;
+}
+
+// Зміна облікового запису; після зміни власного – оновлюються дані поточного користувача.
+async function patchUser(email, body) {
+  const user = await api(`/api/users/${encodeURIComponent(email)}`, { method: 'PATCH', json: body });
+  if (App.user && email === App.user.email) {
+    try {
+      const me = await api('/api/auth/me');
+      if (me.user) Auth.apply(me.user);
+      if (ADMIN_VIEWS.has(App.view) && !isAdmin()) route();
+    } catch (_) { /* дані сесії оновляться під час наступного запиту */ }
+  }
+  return user;
 }
 
 async function updateUser(email, body, done) {
   try {
-    await api(`/api/users/${encodeURIComponent(email)}`, { method: 'PATCH', json: body });
+    await patchUser(email, body);
     toast(done);
   } catch (e) { toast(e.message, 'err'); }
   refreshUsers();
@@ -1946,41 +2145,82 @@ async function updateUser(email, body, done) {
 
 async function createUser(ev) {
   ev.preventDefault();
-  const body = { email: $('#u-email').value.trim(), password: $('#u-password').value, role: $('#u-role').value };
+  const submit = $('#u-submit');
+  if (submit.disabled) return;
+  const emailField = $('#u-email'), pwField = $('#u-password'), formError = $('#u-form-error');
+  const email = emailField.value.trim(), password = pwField.value;
+  formError.hidden = true;
+  const emailProblem = !email ? 'Вкажіть електронну пошту'
+    : emailField.validity.typeMismatch ? 'Вкажіть коректну адресу електронної пошти' : '';
+  const pwProblem = passwordProblem(password);
+  fieldError(emailField, emailProblem);
+  fieldError(pwField, pwProblem);
+  if (emailProblem || pwProblem) { (emailProblem ? emailField : pwField).focus(); return; }
+  setBusy(submit, true, 'Створюємо…');
   try {
-    const u = await api('/api/users', { json: body });
-    toast(`Створено ${u.email} (${u.role_text})`);
+    const u = await api('/api/users', { json: { email, password, role: $('#u-role').value } });
     $('#u-form').reset();
-  } catch (e) { toast(e.message, 'err'); }
-  refreshUsers();
+    setPasswordVisible(pwField, false);
+    showPasswordRules(pwField);
+    toast(`Створено ${u.email} (${u.role_text})`);
+    refreshUsers();
+  } catch (e) {
+    const message = upperFirst(e.message);
+    if (/парол/i.test(e.message)) { fieldError(pwField, message); pwField.focus(); }
+    else if (e.status === 409 || /адрес|пошт/i.test(e.message)) { fieldError(emailField, message); emailField.focus(); }
+    else { formError.textContent = message; formError.hidden = false; }
+  } finally {
+    setBusy(submit, false);
+  }
 }
 
-function askPassword(email) {
-  $('#pw-title').textContent = `Новий пароль: ${email}`;
-  $('#pw-input').value = '';
-  setPasswordVisible($('#pw-input'), false);
+// Вікно зміни пароля закривається лише після успіху; помилка – біля поля.
+let pwTrigger = null;
+function askPassword(email, trigger = null) {
+  pwTrigger = trigger;
+  const input = $('#pw-input');
+  $('#pw-who').textContent = email;
+  input.value = '';
+  setPasswordVisible(input, false);
+  showPasswordRules(input);
+  fieldError(input);
   $('#pw-modal').hidden = false;
-  $('#pw-input').focus();
-  $('#pw-form').onsubmit = ev => {
+  input.focus();
+  $('#pw-form').onsubmit = async ev => {
     ev.preventDefault();
-    $('#pw-modal').hidden = true;
-    updateUser(email, { password: $('#pw-input').value }, `Пароль ${email} змінено`);
+    const submit = $('#pw-submit');
+    if (submit.disabled) return;
+    const problem = passwordProblem(input.value);
+    fieldError(input, problem);
+    if (problem) { input.focus(); return; }
+    setBusy(submit, true, 'Зберігаємо…');
+    $('#pw-cancel').disabled = true;
+    let ok = false;
+    try {
+      await patchUser(email, { password: input.value });
+      ok = true;
+    } catch (e) {
+      fieldError(input, upperFirst(e.message));
+      input.focus();
+    } finally {
+      setBusy(submit, false);
+      $('#pw-cancel').disabled = false;
+    }
+    if (!ok) return;
+    closePasswordDialog();
+    toast(`Пароль ${email} змінено`);
+    refreshUsers();
   };
 }
 
-async function applySettings(reset) {
-  const body = reset ? { reset: true } : { recognition_threshold: +$('#s-rec').value, pad_threshold: +$('#s-pad').value };
-  if (!reset && [body.recognition_threshold, body.pad_threshold].some(v => !(v >= 0 && v <= 1))) {
-    toast('Пороги мають бути в межах від 0 до 1', 'err');
-    return;
-  }
-  try {
-    const s = await api('/api/settings', { method: 'PUT', json: body });
-    showSettings(s);
-    App.config.settings.threshold = s.pad_threshold;
-    App.config.monitoring.threshold = s.recognition_threshold;
-    toast(reset ? 'Повернуто значення з конфігурації' : 'Пороги змінено до перезапуску сервера');
-  } catch (e) { toast(e.message, 'err'); }
+function closePasswordDialog() {
+  if ($('#pw-submit').disabled) return;   // запит ще виконується
+  const input = $('#pw-input');
+  input.value = '';
+  setPasswordVisible(input, false);
+  $('#pw-modal').hidden = true;
+  if (pwTrigger && document.contains(pwTrigger)) pwTrigger.focus();
+  pwTrigger = null;
 }
 
 // ----- маршрути і запуск -----
@@ -2000,13 +2240,23 @@ const VIEWS = {
 };
 const ALL_VIEWS = ['verify', 'monitor', 'record', 'review', 'dashboard', 'persons', 'settings', 'users'];
 const ADMIN_VIEWS = new Set(['record', 'users']);
+const DEFAULT_HASH = '#/monitor';
 
 function route() {
   const prev = App.view;
   const rv = location.hash.match(/^#\/review\/([^/]+)$/);
-  App.view = rv ? 'review' : VIEWS[location.hash] || 'monitor';
-  // оператор, що відкрив адресу вкладки адміністратора, потрапляє на верифікацію
-  if (ADMIN_VIEWS.has(App.view) && !isAdmin()) App.view = 'verify';
+  let view = rv ? 'review' : VIEWS[location.hash];
+  if (!view) {
+    // невідома або порожня адреса (#/research): моніторинг, і в рядку адреси – теж його адреса
+    view = VIEWS[DEFAULT_HASH];
+    history.replaceState(history.state, '', DEFAULT_HASH);
+  } else if (ADMIN_VIEWS.has(view) && !isAdmin()) {
+    // оператор, що відкрив адресу вкладки адміністратора, потрапляє на моніторинг
+    view = VIEWS[DEFAULT_HASH];
+    history.replaceState(history.state, '', DEFAULT_HASH);
+    toast('Ця сторінка доступна лише адміністратору', 'err');
+  }
+  App.view = view;
   for (const v of ALL_VIEWS) $(`#view-${v}`).hidden = App.view !== v;
   // на вузькому екрані сторінка прокручується цілком: нова вкладка відкривається з початку
   if (prev !== App.view) window.scrollTo(0, 0);
@@ -2100,32 +2350,42 @@ function bind() {
   });
   $('#p-photo').addEventListener('change', e => { if (e.target.files[0]) addPersonPhoto(e.target.files[0]); e.target.value = ''; });
   $('#p-cam').addEventListener('click', addPersonCamera);
-  $('#s-apply').addEventListener('click', () => applySettings(false));
+  $('#s-form').addEventListener('submit', e => { e.preventDefault(); applySettings(false); });
   $('#s-reset').addEventListener('click', () => applySettings(true));
+  for (const id of Object.keys(THRESHOLD_FIELDS)) {
+    $(`#${id}`).addEventListener('input', e => { fieldError(e.target); updateSettingsState(); });
+  }
 
   // користувачі
   $('#logout').addEventListener('click', () => Auth.logout());
   $('#u-form').addEventListener('submit', createUser);
   $('#u-search').addEventListener('input', renderUsersTable);
+  for (const id of ['u-email', 'u-password', 'pw-input']) {
+    $(`#${id}`).addEventListener('input', e => { fieldError(e.target); showPasswordRules(e.target); });
+  }
+  showPasswordRules($('#u-password'));
   $('#u-table').addEventListener('change', e => {
     const sel = e.target.closest('[data-u-role]');
     if (!sel) return;
     const email = sel.closest('tr').dataset.email;
+    sel.disabled = true;
     updateUser(email, { role: sel.value }, `${email}: роль – ${ROLE_TEXT[sel.value]}`);
   });
   $('#u-table').addEventListener('click', async e => {
     const row = e.target.closest('tr[data-email]');
     if (!row) return;
     const email = row.dataset.email;
-    if (e.target.closest('[data-u-pw]')) askPassword(email);
+    const pw = e.target.closest('[data-u-pw]');
+    if (pw) askPassword(email, pw);
     const act = e.target.closest('[data-u-active]');
-    if (!act) return;
+    if (!act || act.disabled) return;
     const active = act.dataset.uActive === '1';
     if (!active && !await confirmDialog(`Заблокувати ${email}?`,
       'Користувач не зможе увійти, його відкриті сесії завершаться одразу. Розблокувати можна тут же.', 'Заблокувати')) return;
+    act.disabled = true;
     updateUser(email, { active }, active ? `${email} розблоковано` : `${email} заблоковано`);
   });
-  $('#pw-cancel').addEventListener('click', () => { $('#pw-modal').hidden = true; });
+  $('#pw-cancel').addEventListener('click', closePasswordDialog);
 
   // сповіщення і журнал інцидентів
   $('#sound').addEventListener('click', () => Sound.toggle());
@@ -2165,7 +2425,7 @@ function bind() {
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !$('#incident').hidden) closeIncident();
     if (e.key === 'Escape' && !$('#confirm').hidden) $('#cf-no').click();
-    if (e.key === 'Escape' && !$('#pw-modal').hidden) $('#pw-modal').hidden = true;
+    if (e.key === 'Escape' && !$('#pw-modal').hidden) closePasswordDialog();
     if (App.view !== 'review' || e.target.closest('input, button, select, textarea')) return;
     if (e.key === ' ') { e.preventDefault(); Review.toggle(); }
     if (e.key === 'ArrowRight') Review.seek(Review.tau + 0.5);
@@ -2192,7 +2452,7 @@ async function init() {
   try {
     me = await api('/api/auth/me');
   } catch (e) {
-    Auth.showLogin(authError || (e.status === 401 ? '' : 'Не вдалося підключитися до сервера. Спробуйте увійти ще раз.'));
+    Auth.showLogin(authError || (e.status === 401 ? '' : e.message));
     return;
   }
   Auth.enabled = me.auth;

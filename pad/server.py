@@ -199,11 +199,26 @@ class UserUpdateRequest(BaseModel):
 
 
 class SettingsRequest(BaseModel):
-    """Пороги, які можна змінити з вкладки «Налаштування» (лише в пам'яті до перезапуску)."""
+    """Пороги, які можна змінити з вкладки «Налаштування» (лише в пам'яті до перезапуску).
 
-    recognition_threshold: float | None = Field(None, ge=0.0, le=1.0)
-    pad_threshold: float | None = Field(None, ge=0.0, le=1.0)
+    Межі (строго між 0 і 1) перевіряє check_thresholds(), щоб відповідь мала зрозуміле
+    повідомлення: поріг 0 або 1 вимикає рішення (усі сеанси – атака, жодного збігу з базою).
+    """
+
+    recognition_threshold: float | None = None
+    pad_threshold: float | None = None
     reset: bool = False
+
+
+THRESHOLD_TEXT = {"recognition_threshold": "поріг розпізнавання", "pad_threshold": "поріг атаки"}
+
+
+def check_thresholds(req: SettingsRequest) -> None:
+    """Пороги – числа строго між 0 і 1 (NaN і нескінченність не проходять порівняння)."""
+    for name, text in THRESHOLD_TEXT.items():
+        value = getattr(req, name)
+        if value is not None and not 0.0 < value < 1.0:
+            raise HTTPException(422, f"{text} має бути більшим за 0 і меншим за 1")
 
 
 # ----- запис сеансу -----
@@ -1415,7 +1430,12 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
 
     @app.get("/api/auth/providers")
     def auth_providers(request: Request):
-        return JSONResponse({"google": google_origin_ok(request)}, headers={"Cache-Control": "no-store"})
+        body = {"google": google_origin_ok(request)}
+        if google_origin and not body["google"]:
+            # Google повертає користувача лише на зареєстровану адресу (redirect URI):
+            # сторінка, відкрита з іншої адреси (127.0.0.1), показує посилання на неї
+            body["google_origin"] = google_origin
+        return JSONResponse(body, headers={"Cache-Control": "no-store"})
 
     @app.get("/api/auth/google/start")
     def google_start(request: Request):
@@ -1507,8 +1527,12 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         if auth is None:
             raise HTTPException(404, "облікові записи вимкнено")
         me: User = request.state.user
-        if req.active is False and email.strip().lower() == me.email:
+        own = email.strip().lower() == me.email
+        if own and req.active is False:
             raise HTTPException(409, "власний обліковий запис заблокувати не можна")
+        # адміністратор не може випадково позбавити себе прав: роль змінює інший адміністратор
+        if own and req.role is not None and req.role != me.role:
+            raise HTTPException(403, "свою роль змінити не можна: це може зробити інший адміністратор")
         try:
             user, changes = await run_in_threadpool(auth.store.update, email, req.role, req.active, req.password)
         except AuthError as exc:
@@ -1604,6 +1628,7 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
 
     @app.put("/api/settings")
     def put_settings(req: SettingsRequest, request: Request):
+        check_thresholds(req)
         with service.lock:
             before = {"recognition_threshold": service.gallery.threshold,
                       "pad_threshold": service.manager.settings.threshold}

@@ -12,7 +12,7 @@
   <form class="login-card" id="login-form" method="post" novalidate>
     <div class="brand dark"><span class="logo"></span><span class="name">FRS Platform</span></div>
     <h1>Вхід до системи</h1>
-    <p class="muted">Розпізнавання обличчя з виявленням атак підміни</p>
+    <p class="muted">Увійдіть, щоб відкрити робоче місце охоронця</p>
     <label class="f">Електронна пошта<input id="l-email" name="email" type="email" autocomplete="username" spellcheck="false" required></label>
     <div class="login-field">
       <label class="f" for="l-password">Пароль</label>
@@ -28,7 +28,7 @@
       <a class="btn big" id="l-google" href="/api/auth/google/start" hidden>Увійти через Google</a>
       <p class="hint small" id="l-google-status" role="status"></p>
     </div>
-    <p class="hint small login-note">Обліковий запис створює адміністратор. Після 5 невдалих спроб вхід блокується на 15 хвилин.</p>
+    <p class="hint small login-note">Обліковий запис створює адміністратор.</p>
   </form>
 </main>
 
@@ -406,25 +406,34 @@
     <div class="pagehead">
       <div>
         <h1>Налаштування</h1>
-        <p class="muted">Постійні значення задаються у configs/pad.yaml. Зміни на цій сторінці діють лише до перезапуску сервера.</p>
+        <p class="muted">Пороги рішень і параметри перевірки особи.</p>
       </div>
     </div>
     <div class="grid2">
-      <div class="card form">
+      <form class="card form" id="s-form" novalidate>
         <h2>Пороги рішень</h2>
         <div class="g2">
-          <label class="f">Поріг розпізнавання (1:N)<input id="s-rec" type="number" min="0" max="1" step="0.01"></label>
-          <label class="f">Поріг атаки (класифікатор)<input id="s-pad" type="number" min="0" max="1" step="0.01"></label>
+          <div class="f-group">
+            <label class="f" for="s-rec">Поріг розпізнавання (1:N)</label>
+            <input id="s-rec" type="number" min="0" max="1" step="0.01" inputmode="decimal" aria-describedby="s-rec-error">
+            <span class="field-error" id="s-rec-error" role="alert" hidden></span>
+          </div>
+          <div class="f-group">
+            <label class="f" for="s-pad">Поріг атаки (класифікатор)</label>
+            <input id="s-pad" type="number" min="0" max="1" step="0.01" inputmode="decimal" aria-describedby="s-pad-error">
+            <span class="field-error" id="s-pad-error" role="alert" hidden></span>
+          </div>
         </div>
         <p class="hint">Розпізнавання: обличчя вважається особою з бази, якщо косинусна подібність не менша за поріг.
           Атака: сеанс визнається атакою, якщо оцінка класифікатора не менша за поріг.</p>
         <p class="hint" id="s-config"></p>
         <div class="add-row admin-only">
-          <button class="btn primary" id="s-apply">Застосувати до перезапуску</button>
-          <button class="btn" id="s-reset">Повернути значення з конфігурації</button>
+          <button class="btn primary" id="s-apply" type="submit" disabled>Застосувати</button>
+          <button class="btn" id="s-reset" type="button" title="Повернути значення з configs/pad.yaml">Скинути</button>
         </div>
+        <p class="hint admin-only">Діє до перезапуску сервера. Постійні значення – у configs/pad.yaml (адміністратор).</p>
         <p class="hint operator-only">Пороги змінює адміністратор.</p>
-      </div>
+      </form>
       <div class="card">
         <h2>Модуль виявлення атак</h2>
         <dl class="kv wrap" id="s-pad-info"></dl>
@@ -434,8 +443,10 @@
         <dl class="kv wrap" id="s-rec-info"></dl>
       </div>
       <div class="card">
-        <h2>Захист даних</h2>
-        <dl class="kv wrap" id="s-data-info"></dl>
+        <details class="tech" id="s-tech">
+          <summary>Технічні відомості</summary>
+          <dl class="kv wrap" id="s-tech-info"></dl>
+        </details>
       </div>
     </div>
   </section>
@@ -447,7 +458,7 @@
     <div class="pagehead">
       <div>
         <h1>Користувачі</h1>
-        <p class="muted">Облікові записи для входу до системи. Паролі зберігаються лише як хеші bcrypt.</p>
+        <p class="muted">Облікові записи для входу до системи і журнал змін.</p>
       </div>
     </div>
     <div class="grid2">
@@ -463,14 +474,32 @@
       </div>
       <form class="card form" id="u-form" novalidate>
         <h2>Новий користувач</h2>
-        <label class="f">Електронна пошта<input id="u-email" type="email" autocomplete="off" spellcheck="false"></label>
-        <label class="f">Пароль<span class="pw-field"><input id="u-password" type="password" autocomplete="new-password" aria-describedby="u-password-rule"><button class="pw-eye" type="button" aria-controls="u-password" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span><small class="field-rule" id="u-password-rule">Не менше 8 символів, велика літера і цифра</small></label>
-        <label class="f">Роль<select id="u-role">
-          <option value="operator">Оператор – моніторинг і верифікація</option>
-          <option value="admin">Адміністратор – усі дії</option>
-        </select></label>
-        <div class="add-row"><button class="btn primary" type="submit">Створити</button></div>
-        <p class="hint">Оператор не може змінювати базу осіб, налаштування і записувати набір даних.</p>
+        <div class="f-group">
+          <label class="f" for="u-email">Електронна пошта</label>
+          <input id="u-email" type="email" autocomplete="off" spellcheck="false" aria-describedby="u-email-error">
+          <span class="field-error" id="u-email-error" role="alert" hidden></span>
+        </div>
+        <div class="f-group">
+          <label class="f" for="u-password">Пароль</label>
+          <span class="pw-field"><input id="u-password" type="password" autocomplete="new-password" aria-describedby="u-password-rule u-password-error"><button class="pw-eye" type="button" aria-controls="u-password" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span>
+          <span class="field-rule pw-rules" id="u-password-rule" data-rules-for="u-password"><span data-rule="len">не менше 8 символів</span><span data-rule="upper">велика літера</span><span data-rule="digit">цифра</span></span>
+          <span class="field-error" id="u-password-error" role="alert" hidden></span>
+        </div>
+        <div class="f-group">
+          <label class="f" for="u-role">Роль</label>
+          <select id="u-role" aria-describedby="u-role-hint">
+            <option value="operator">Оператор</option>
+            <option value="admin">Адміністратор</option>
+          </select>
+          <span class="role-hint" id="u-role-hint"><span>Оператор – моніторинг, верифікація, перегляд подій</span><span>Адміністратор – також база осіб, налаштування, користувачі, записи</span></span>
+        </div>
+        <p class="field-error" id="u-form-error" role="alert" hidden></p>
+        <div class="add-row"><button class="btn primary" id="u-submit" type="submit">Створити</button></div>
+        <details class="tech">
+          <summary>Технічні відомості</summary>
+          <p class="hint">Паролі зберігаються лише як хеші bcrypt (cost 12). Після входу сервер видає JWT строком до 24 год.
+            Після 5 невдалих спроб за 10 хв вхід блокується на 15 хв.</p>
+        </details>
       </form>
     </div>
     <div class="card">
@@ -485,14 +514,20 @@
   </section>
 </main>
 
-<!-- Новий пароль користувача -->
+<!-- Зміна пароля користувача -->
 <div class="modal" id="pw-modal" hidden>
   <form class="dialog small" id="pw-form" role="dialog" aria-modal="true" aria-labelledby="pw-title" novalidate>
-    <div class="dialog-head"><b id="pw-title">Новий пароль</b></div>
+    <div class="dialog-head"><b id="pw-title">Змінити пароль</b></div>
     <div class="dialog-text form">
-      <label class="f">Пароль<span class="pw-field"><input id="pw-input" type="password" autocomplete="new-password" aria-describedby="pw-input-rule"><button class="pw-eye" type="button" aria-controls="pw-input" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span><small class="field-rule" id="pw-input-rule">Не менше 8 символів, велика літера і цифра</small></label>
+      <p class="pw-who" id="pw-who"></p>
+      <div class="f-group">
+        <label class="f" for="pw-input">Новий пароль</label>
+        <span class="pw-field"><input id="pw-input" type="password" autocomplete="new-password" aria-describedby="pw-input-rule pw-input-error"><button class="pw-eye" type="button" aria-controls="pw-input" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span>
+        <span class="field-rule pw-rules" id="pw-input-rule" data-rules-for="pw-input"><span data-rule="len">не менше 8 символів</span><span data-rule="upper">велика літера</span><span data-rule="digit">цифра</span></span>
+        <span class="field-error" id="pw-input-error" role="alert" hidden></span>
+      </div>
     </div>
-    <div class="dialog-foot"><button class="btn" type="button" id="pw-cancel">Скасувати</button><button class="btn primary" type="submit">Змінити</button></div>
+    <div class="dialog-foot"><button class="btn" type="button" id="pw-cancel">Скасувати</button><button class="btn primary" id="pw-submit" type="submit">Зберегти</button></div>
   </form>
 </div>
 

@@ -130,7 +130,8 @@ def test_google_rejects_missing_and_invalid_state_without_contacting_google(goog
 
 def test_google_requires_complete_config_and_canonical_origin(google_app, monkeypatch):
     client, auth = google_app
-    assert client.get("/api/auth/providers", headers={"host": "127.0.0.1:8000"}).json() == {"google": False}
+    assert client.get("/api/auth/providers", headers={"host": "127.0.0.1:8000"}).json() == {
+        "google": False, "google_origin": BASE_URL}
     monkeypatch.delenv("GOOGLE_CLIENT_SECRET")
     disabled = TestClient(create_app(None, auth=auth), base_url=BASE_URL)
     assert disabled.get("/api/auth/providers").json() == {"google": False}
