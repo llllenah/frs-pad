@@ -331,6 +331,17 @@ function readAuthError() {
   }
 }
 
+// Кнопка-око в полі пароля: показує або приховує введені символи.
+function setPasswordVisible(input, visible) {
+  input.type = visible ? 'text' : 'password';
+  const eye = $(`.pw-eye[aria-controls="${input.id}"]`);
+  if (!eye) return;
+  const label = visible ? 'Приховати пароль' : 'Показати пароль';
+  eye.setAttribute('aria-pressed', String(visible));
+  eye.setAttribute('aria-label', label);
+  eye.title = label;
+}
+
 const Auth = {
   enabled: true,
 
@@ -346,12 +357,7 @@ const Auth = {
       $('#me-role').textContent = user.role_text || ROLE_TEXT[user.role];
     }
   },
-  setPasswordVisible(visible) {
-    $('#l-password').type = visible ? 'text' : 'password';
-    const toggle = $('#l-toggle-password');
-    toggle.setAttribute('aria-pressed', String(visible));
-    toggle.textContent = visible ? 'Приховати' : 'Показати';
-  },
+  setPasswordVisible(visible) { setPasswordVisible($('#l-password'), visible); },
   setError(message = '') {
     const box = $('#l-error');
     box.hidden = !message;
@@ -1952,6 +1958,7 @@ async function createUser(ev) {
 function askPassword(email) {
   $('#pw-title').textContent = `Новий пароль: ${email}`;
   $('#pw-input').value = '';
+  setPasswordVisible($('#pw-input'), false);
   $('#pw-modal').hidden = false;
   $('#pw-input').focus();
   $('#pw-form').onsubmit = ev => {
@@ -2172,8 +2179,13 @@ function bind() {
 async function init() {
   Cam.init();
   $('#login-form').addEventListener('submit', e => Auth.submit(e));
-  $('#l-toggle-password').addEventListener('click', () => {
-    Auth.setPasswordVisible($('#l-password').type === 'password');
+  document.addEventListener('click', e => {
+    const eye = e.target.closest('.pw-eye');
+    if (!eye) return;
+    e.preventDefault();
+    const input = document.getElementById(eye.getAttribute('aria-controls'));
+    setPasswordVisible(input, input.type === 'password');
+    input.focus();
   });
   const authError = readAuthError();
   let me;

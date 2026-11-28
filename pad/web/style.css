@@ -469,11 +469,22 @@ body.role-operator #view-persons .grid2 { grid-template-columns: minmax(0, 1fr);
 }
 .login-card label.f > input { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--text); font-size: 15px; }
 .login-field { display: grid; gap: 6px; }
-.login-password { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
-.login-password input { min-width: 0; }
-.login-password input::-ms-reveal { display: none; }
-.login-password-toggle.btn { min-width: 100px; border-color: #d4d4d4; padding: 0 12px; font-size: 14px; }
-.login-password-toggle.btn[aria-pressed="true"] { background: var(--soft); border-color: var(--ink); }
+/* поле пароля з кнопкою-оком усередині (вхід, новий користувач, зміна пароля) */
+.pw-field { position: relative; display: block; }
+.pw-field input { width: 100%; min-width: 0; padding-right: 46px; }
+.pw-field input::-ms-reveal, .pw-field input::-ms-clear { display: none; }
+.pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 38px; height: 38px;
+  display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--muted); cursor: pointer; padding: 0; }
+.pw-eye:hover { color: var(--text); background: var(--soft); }
+.pw-eye:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+.pw-eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pw-eye .eye-off, .pw-eye[aria-pressed="true"] .eye-on { display: none; }
+.pw-eye[aria-pressed="true"] .eye-off { display: block; }
+.form label.f > .field-rule { font-size: 13px; color: var(--muted); }
+/* технічні відомості для експерта: згорнуто за замовчуванням */
+details.tech { margin-top: 14px; border-top: 1px solid var(--soft); padding-top: 4px; }
+details.tech > summary { font-size: 14px; }
+details.tech[open] > summary { margin-bottom: 8px; }
 .remember { display: flex; align-items: center; gap: 9px; cursor: pointer; font-size: 14.5px; }
 .login-card .btn.big { width: 100%; margin-top: 4px; }
 .login-provider { border-top: 1px solid var(--line); padding-top: 14px; text-align: center; }

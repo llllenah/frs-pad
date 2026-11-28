@@ -16,9 +16,9 @@
     <label class="f">Електронна пошта<input id="l-email" name="email" type="email" autocomplete="username" spellcheck="false" required></label>
     <div class="login-field">
       <label class="f" for="l-password">Пароль</label>
-      <div class="login-password">
+      <div class="pw-field">
         <input id="l-password" name="password" type="password" autocomplete="current-password" required>
-        <button class="btn login-password-toggle" id="l-toggle-password" type="button" aria-controls="l-password" aria-pressed="false" aria-label="Показати чи приховати пароль">Показати</button>
+        <button class="pw-eye" type="button" aria-controls="l-password" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button>
       </div>
     </div>
     <label class="remember"><input type="checkbox" id="l-remember"> Запам’ятати мене на 24 години</label>
@@ -468,7 +468,7 @@
       <form class="card form" id="u-form" novalidate>
         <h2>Новий користувач</h2>
         <label class="f">Електронна пошта<input id="u-email" type="email" autocomplete="off" spellcheck="false"></label>
-        <label class="f">Пароль (8+ символів, велика літера і цифра)<input id="u-password" type="password" autocomplete="new-password"></label>
+        <label class="f">Пароль<span class="pw-field"><input id="u-password" type="password" autocomplete="new-password" aria-describedby="u-password-rule"><button class="pw-eye" type="button" aria-controls="u-password" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span><small class="field-rule" id="u-password-rule">Не менше 8 символів, велика літера і цифра</small></label>
         <label class="f">Роль<select id="u-role">
           <option value="operator">Оператор – моніторинг і верифікація</option>
           <option value="admin">Адміністратор – усі дії</option>
@@ -494,7 +494,7 @@
   <form class="dialog small" id="pw-form" role="dialog" aria-modal="true" aria-labelledby="pw-title" novalidate>
     <div class="dialog-head"><b id="pw-title">Новий пароль</b></div>
     <div class="dialog-text form">
-      <label class="f">Пароль (8+ символів, велика літера і цифра)<input id="pw-input" type="password" autocomplete="new-password"></label>
+      <label class="f">Пароль<span class="pw-field"><input id="pw-input" type="password" autocomplete="new-password" aria-describedby="pw-input-rule"><button class="pw-eye" type="button" aria-controls="pw-input" aria-pressed="false" aria-label="Показати пароль" title="Показати пароль"><svg class="eye-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><svg class="eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.7 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.2 3.1M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/><path d="m2 2 20 20"/></svg></button></span><small class="field-rule" id="pw-input-rule">Не менше 8 символів, велика літера і цифра</small></label>
     </div>
     <div class="dialog-foot"><button class="btn" type="button" id="pw-cancel">Скасувати</button><button class="btn primary" type="submit">Змінити</button></div>
   </form>
