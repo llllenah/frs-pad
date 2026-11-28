@@ -702,7 +702,7 @@ async function fillDevices() {
 function cameraChanged() {
   fillDevices();
   $('#v-cam').hidden = $('#v-source-select').hidden = !Cam.active;
-  if (Cam.active) $('#v-cam').textContent = `● ${Cam.label}`;
+  if (Cam.active) $('#v-cam').textContent = `● ${Cam.deviceId === 'file' ? 'Відтворюється відеофайл' : 'Камера працює'}`;
   $('#v-placeholder').hidden = Cam.active;
   $('#r-pv-center').hidden = Cam.active;
   $('#r-source-label').textContent = Cam.active ? Cam.label : 'камеру не ввімкнено';
@@ -1087,6 +1087,11 @@ async function enrollPhoto(file) {
 
 // ----- малювання кадру -----
 
+// Дзеркальне відображення лише для живої камери: напис і боки на відеофайлі не перевертаються.
+const isMirrored = () => Cam.deviceId !== 'file';
+// Ліва межа рамки обличчя на екрані з урахуванням віддзеркалення.
+const boxLeft = (x, w, W) => isMirrored() ? W - x - w : x;
+
 function drawFrame(canvas, m, label) {
   const g = Cam.grab;
   const W = g.width, H = g.height;
@@ -1096,13 +1101,15 @@ function drawFrame(canvas, m, label) {
   }
   if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; }
   const ctx = canvas.getContext('2d');
-  // кадр віддзеркалено, як у дзеркалі; точки приходять у координатах невіддзеркаленого кадру
-  ctx.setTransform(-1, 0, 0, 1, W, 0);
+  // кадр камери віддзеркалено, як у дзеркалі; відеофайл показано як є.
+  // Точки приходять у координатах невіддзеркаленого кадру.
+  const mir = isMirrored();
+  if (mir) ctx.setTransform(-1, 0, 0, 1, W, 0);
   ctx.drawImage(g, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (!m) return;
   const k = W / 1280;
-  const X = x => W - x;
+  const X = x => mir ? W - x : x;
   if (m.face) {
     ctx.fillStyle = 'rgba(255,255,255,0.8)';
     const r = Math.max(1.2, 1.8 * k);
@@ -1116,12 +1123,12 @@ function drawFrame(canvas, m, label) {
     const [x, y, w, h] = m.box;
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = Math.max(1.5, 2.5 * k);
-    ctx.strokeRect(X(x + w), y, w, h);
+    ctx.strokeRect(boxLeft(x, w, W), y, w, h);
     if (label) {
       const fs = Math.round(Math.max(14, 30 * k));
       ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
       const tw = ctx.measureText(label).width, pad = 6 * k;
-      const lx = X(x + w), ly = Math.max(fs + 2 * pad, y - 4 * k);
+      const lx = boxLeft(x, w, W), ly = Math.max(fs + 2 * pad, y - 4 * k);
       ctx.fillStyle = 'rgba(0,0,0,0.65)';
       ctx.fillRect(lx - 1, ly - fs - 2 * pad, tw + 2 * pad, fs + 2 * pad);
       ctx.fillStyle = '#fff';
@@ -1175,7 +1182,7 @@ function drawMonitor(canvas, m) {
   if (!Cam.active || !faces.length) return;
   const ctx = canvas.getContext('2d');
   const W = canvas.width, k = W / 1280;
-  const X = x => W - x;
+  const X = x => isMirrored() ? W - x : x;
   const fs = Math.round(Math.max(14, 28 * k)), pad = 6 * k;
   ctx.font = `600 ${fs}px "Segoe UI", Arial, sans-serif`;
   ctx.textBaseline = 'bottom';
@@ -1186,12 +1193,12 @@ function drawMonitor(canvas, m) {
     ctx.strokeStyle = color;
     ctx.lineWidth = Math.max(2, 4 * k);
     ctx.setLineDash(f.known ? [] : [10 * k + 4, 6 * k + 3]);
-    ctx.strokeRect(X(x + w), y, w, h);
+    ctx.strokeRect(boxLeft(x, w, W), y, w, h);
     ctx.setLineDash([]);
     const sim = f.similarity != null ? ` · ${fmt(f.similarity)}` : '';
     const label = `${f.known ? `✓ ${f.person_id}` : '? Невідома особа'}${sim}`;
     const tw = ctx.measureText(label).width;
-    const lx = X(x + w), ly = Math.max(fs + 2 * pad, y - 2 * k);
+    const lx = boxLeft(x, w, W), ly = Math.max(fs + 2 * pad, y - 2 * k);
     ctx.fillStyle = color;
     ctx.fillRect(lx - ctx.lineWidth / 2, ly - fs - 2 * pad, tw + 2 * pad, fs + 2 * pad);
     ctx.fillStyle = '#fff';
