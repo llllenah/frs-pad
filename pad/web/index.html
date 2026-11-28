@@ -43,82 +43,88 @@
     <a href="#/settings" data-view="settings">Налаштування</a>
     <a href="#/users" data-view="users" class="admin-only">Користувачі</a>
   </nav>
-  <button class="sound" id="sound" title="Звукові сповіщення про тривоги і результати перевірок">Звук: увімк.</button>
-  <div class="live" id="live" title="З'єднання браузера з сервером (WebSocket)">● OFFLINE</div>
+  <button class="sound icon" id="sound" type="button" aria-pressed="true" aria-label="Звук сповіщень" title="Звук сповіщень: увімкнено"><svg class="snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg><svg class="snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 5 6"/><path d="m22 9-5 6"/></svg></button>
+  <div class="live" id="live" role="status" title="Немає зв'язку з сервером"><i class="dot" aria-hidden="true"></i><span class="long">Немає зв'язку з сервером</span><span class="short">Немає зв'язку</span></div>
   <div class="account" id="account" hidden>
     <span class="who"><b id="me-email"></b><small id="me-role"></small></span>
     <button class="sound" id="logout" title="Завершити сесію">Вийти</button>
   </div>
 </header>
 
-<!-- Сповіщення охоронця: невідома особа, атака, перевірку не пройдено, справжнє подання -->
+<!-- Сповіщення охоронця: невідома особа, ознаки підміни, перевірку не завершено, перевірку пройдено -->
 <div class="popups" id="popups" aria-live="assertive"></div>
 
 <!-- Моніторинг: ідентифікація 1:N у потоці камери, перехід до верифікації з викликами -->
 <main id="view-monitor" class="view monitor" hidden>
   <aside class="side">
-    <h3 class="cap">База еталонів</h3>
+    <h3 class="cap">База осіб</h3>
     <div class="card">
-      <div class="cap small">Зареєстровано осіб</div>
+      <div class="cap small">Еталонів для розпізнавання</div>
       <div class="big-num" id="m-count">–</div>
-      <div class="muted" id="m-locked"></div>
-      <div class="muted" id="m-readiness" role="status"></div>
+      <div class="muted" id="m-base-note" role="status"></div>
       <ul class="ids" id="m-ids"></ul>
       <div class="row">
-        <button class="btn sm" id="m-reload" title="Перечитати data/enrolled і еталони в пам'яті сервера">Оновити</button>
-        <a class="btn sm" href="#/persons" title="Додати особу – на вкладці «База осіб»">Додати особу</a>
+        <button class="btn sm" id="m-reload" type="button" title="Перечитати базу осіб">Оновити</button>
+        <a class="btn sm admin-only" href="#/persons">Додати особу</a>
+        <a class="btn sm operator-only" href="#/persons">Відкрити базу осіб</a>
       </div>
     </div>
     <h3 class="cap">Розпізнавання</h3>
     <dl class="kv">
       <dt>Поріг подібності</dt><dd id="m-threshold">–</dd>
-      <dt>Пошук</dt><dd id="m-backend">–</dd>
-      <dt>Ембединг</dt><dd id="m-embedder">–</dd>
     </dl>
-    <p class="hint" style="margin-top:14px">Зелена рамка – особу знайдено в базі (подібність не менша за поріг),
-      червона – невідома особа. Кнопка «Перевірити» запускає сеанс з активними викликами для цієї особи.
-      Клік по рядку журналу – знімок обличчя і перегляд сеансу.</p>
+    <details class="tech">
+      <summary>Технічні відомості</summary>
+      <dl class="kv">
+        <dt>Пошук</dt><dd id="m-backend">–</dd>
+        <dt>Ембединг</dt><dd id="m-embedder">–</dd>
+        <dt>FPS</dt><dd id="m-fps">–</dd>
+        <dt>Обробка кадру</dt><dd id="m-p-total">–</dd>
+        <dt>Детекція / ембединги</dt><dd id="m-p-det">–</dd>
+        <dt>Пошук у базі</dt><dd id="m-p-search">–</dd>
+      </dl>
+    </details>
   </aside>
 
   <section class="center">
     <div class="videobar">
-      <span class="cam-label" id="m-cam">● камеру не ввімкнено</span>
-      <select class="source-select" title="Джерело відео"></select>
+      <span class="src-state" id="m-source" role="status"></span>
+      <select class="source-select" id="m-source-select" title="Джерело відео" aria-label="Джерело відео"></select>
       <span class="spacer"></span>
-      <span class="mono" id="m-fps">FPS – · – мс</span>
     </div>
     <div class="stage" id="m-stage">
       <canvas class="frame" id="m-canvas"></canvas>
       <div class="alert" id="m-alert" hidden>
         <b>НЕВІДОМА ОСОБА</b>
-        <span id="m-alert-sub">обличчя немає в базі еталонів</span>
+        <span id="m-alert-sub">Збігу з базою не знайдено</span>
       </div>
-      <div class="placeholder" id="m-placeholder">
-        <div>Кожне обличчя в кадрі порівнюється з еталонами всіх зареєстрованих осіб.</div>
+      <div class="placeholder empty-state" id="m-placeholder">
+        <b id="m-empty-title">Почніть моніторинг</b>
+        <div id="m-empty-text">Увімкніть камеру або відкрийте відеофайл</div>
         <div class="row">
-          <button class="btn cam-on">Увімкнути камеру</button>
-          <label class="btn file-btn">Відеофайл<input class="video-file" type="file" accept="video/*"></label>
+          <button class="btn primary-light" id="m-cam-on" type="button">Увімкнути камеру</button>
+          <label class="btn ghost file-btn">Відеофайл<input class="video-file" type="file" accept="video/*"></label>
         </div>
       </div>
+    </div>
+    <div class="m-legend" aria-label="Позначення рамок обличчя">
+      <span class="lg known"><i aria-hidden="true">✓</i>Збіг із базою</span>
+      <span class="lg unknown"><i aria-hidden="true">?</i>Збігу не знайдено</span>
+      <span class="lg-note">Збіг не означає дозволу на вхід</span>
     </div>
   </section>
 
   <aside class="right">
     <h3 class="cap">Обличчя в кадрі</h3>
-    <ul class="faces" id="m-faces"><li class="empty">облич не виявлено</li></ul>
+    <ul class="faces" id="m-faces"><li class="empty">Облич не виявлено</li></ul>
+    <p class="hint small" id="m-check-hint" hidden>Попросіть людину виконати дії перед камерою, щоб виявити можливу підміну обличчя.</p>
     <div class="card incidents-card">
       <h4>Журнал інцидентів
-        <label class="only-alarms" title="Приховати появу відомих осіб"><input type="checkbox" id="m-only-alarms"> лише тривоги</label></h4>
-      <input id="m-event-search" type="search" aria-label="Пошук інцидентів" placeholder="Особа, дата або тип події">
-      <p class="hint small">Останні 100 подій. Рішення про допуск приймає охоронець.</p>
-      <ul class="incidents" id="m-incidents"><li class="empty">подій ще немає</li></ul>
-    </div>
-    <div class="card perf">
-      <h4>Швидкодія</h4>
-      <dl class="kv">
-        <dt>Детекція / ембединги</dt><dd id="m-p-det">–</dd>
-        <dt>Пошук у базі</dt><dd id="m-p-search">–</dd>
-      </dl>
+        <label class="only-alarms" title="Приховати появу осіб з бази"><input type="checkbox" id="m-only-alarms"> Лише тривоги</label></h4>
+      <input id="m-event-search" type="search" aria-label="Пошук подій: особа, дата або тип" placeholder="Пошук: особа, дата, тип">
+      <p class="hint small">Останні 100 подій. Відкрийте подію, щоб переглянути деталі.</p>
+      <p class="hint small">Рішення про допуск приймає охоронець.</p>
+      <ul class="incidents" id="m-incidents"><li class="empty">Подій ще немає</li></ul>
     </div>
   </aside>
 </main>
@@ -357,19 +363,29 @@
     <div class="pagehead">
       <div>
         <h1>Огляд охорони</h1>
-        <p class="muted" id="d-sub">події за сьогодні з журналу інцидентів сервера</p>
+        <p class="muted" id="d-sub">Події за сьогодні</p>
       </div>
       <a class="btn primary big" href="#/monitor">Відкрити моніторинг</a>
     </div>
-    <div class="tiles" id="d-tiles"></div>
-    <div class="grid2">
-      <div class="card">
-        <h2>Останні тривоги і перевірки</h2>
-        <ul class="incidents dash-incidents" id="d-incidents"><li class="empty">подій ще немає</li></ul>
-      </div>
-      <div class="card">
-        <h2>Стан системи</h2>
-        <dl class="kv wrap" id="d-state"></dl>
+    <div class="load-error" id="d-error" role="alert" hidden>
+      <span id="d-error-text">Не вдалося оновити огляд.</span>
+      <button class="btn sm" id="d-retry" type="button">Спробувати знову</button>
+    </div>
+    <div id="d-body">
+      <div class="tiles" id="d-tiles"></div>
+      <div class="grid2">
+        <div class="card">
+          <h2>Останні тривоги і перевірки</h2>
+          <ul class="incidents dash-incidents" id="d-incidents"><li class="empty">Подій ще немає</li></ul>
+        </div>
+        <div class="card">
+          <h2>Стан системи</h2>
+          <dl class="kv wrap" id="d-state"></dl>
+          <details class="tech">
+            <summary>Технічні відомості</summary>
+            <dl class="kv wrap" id="d-tech"></dl>
+          </details>
+        </div>
       </div>
     </div>
   </section>
@@ -378,34 +394,40 @@
 <!-- База осіб (форма 4.3): еталони працівників, лише псевдоніми -->
 <main id="view-persons" class="view record" hidden>
   <aside class="side">
-    <h3 class="cap">База осіб</h3>
-    <div class="plain">
-      <div>Осіб у базі: <b id="p-count">–</b></div>
-      <div>зашифровано: <b id="p-enc">–</b></div>
-      <div>лише в пам'яті: <b id="p-mem">–</b></div>
-      <div>недоступно: <b id="p-locked">–</b></div>
+    <h3 class="cap">Стан еталонів</h3>
+    <div class="plain p-states">
+      <div>Збережено захищено: <b id="p-enc">–</b></div>
+      <div>Доступно до перезапуску: <b id="p-mem">–</b></div>
+      <div>Еталон недоступний: <b id="p-locked">–</b></div>
     </div>
-    <p class="hint" style="margin-top:16px" id="p-keynote"></p>
+    <p class="hint p-state-help">«Доступно до перезапуску» – еталон зникне після перезапуску сервера.
+      «Еталон недоступний» – зверніться до адміністратора.</p>
+    <details class="tech">
+      <summary>Технічні відомості</summary>
+      <p class="hint" id="p-keynote"></p>
+      <p class="hint">Еталон – середній ембединг обличчя. З ключем PAD_DATASET_KEY він зберігається
+        зашифрованим (AES-256-GCM) у data/enrolled, без ключа – лише в пам'яті сервера до перезапуску.</p>
+    </details>
   </aside>
   <section class="content">
     <div class="pagehead">
       <div>
         <h1>База осіб</h1>
-        <p class="muted">Еталони працівників для моніторингу і перевірки викликами. Лише псевдоніми, без імен і прізвищ.</p>
+        <p class="muted">Еталони працівників для моніторингу і перевірки. Лише псевдоніми, без імен і прізвищ.</p>
       </div>
     </div>
     <div class="grid2">
       <div class="card">
         <h2>Особи</h2>
-        <div class="row">
+        <div class="p-toolbar">
           <input id="p-search" class="search" placeholder="Пошук за псевдонімом" spellcheck="false" autocomplete="off" aria-label="Пошук за псевдонімом">
-          <button class="btn sm" id="p-refresh">Оновити базу</button>
+          <button class="btn" id="p-refresh" type="button">Оновити базу</button>
         </div>
         <p class="hint" id="p-results" role="status"></p>
         <div class="table-wrap">
           <table class="table" id="p-table">
-            <thead><tr><th>Псевдонім</th><th>Зберігання</th><th>Зареєстровано</th><th></th></tr></thead>
-            <tbody><tr class="empty"><td colspan="4">завантаження…</td></tr></tbody>
+            <thead><tr><th>Псевдонім</th><th>Стан еталона</th><th>Зареєстровано</th><th><span class="sr-only">Дії</span></th></tr></thead>
+            <tbody><tr class="empty"><td colspan="4">Завантаження…</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -413,22 +435,22 @@
         <h2>Додати особу</h2>
         <label class="f">Псевдонім<input id="p-id" placeholder="наприклад, P08" spellcheck="false" autocomplete="off"></label>
         <div class="add-row">
-          <label class="btn file-btn">З фото<input id="p-photo" type="file" accept="image/jpeg,image/png"></label>
-          <button class="btn" id="p-cam">З камери (30 кадрів)</button>
+          <label class="btn file-btn" id="p-photo-btn">Додати з фото<input id="p-photo" type="file" accept="image/jpeg,image/png"></label>
+          <button class="btn" id="p-cam" type="button">Створити еталон із камери</button>
         </div>
+        <p class="p-status" id="p-status" role="status" hidden></p>
         <div class="preview person-preview">
           <canvas class="frame" id="p-canvas"></canvas>
           <div class="pv-center" id="p-pv-center">
-            <div>Камеру не ввімкнено</div>
-            <button class="btn sm cam-on">Увімкнути камеру</button>
+            <div id="p-pv-text">Камеру не ввімкнено</div>
+            <button class="btn sm" id="p-cam-on" type="button">Увімкнути камеру</button>
           </div>
           <div class="pv-instr" id="p-pv-instr" hidden>
             <b><em id="p-instr" style="font-style:normal">Дивіться прямо в камеру</em><span id="p-pct"></span></b>
             <div class="bar"><i id="p-progress"></i></div>
           </div>
         </div>
-        <p class="hint" id="p-hint">Еталон – середній ембединг обличчя. З ключем PAD_DATASET_KEY він зберігається
-          зашифрованим у data/enrolled, без ключа – лише в пам'яті сервера до перезапуску.</p>
+        <p class="hint" id="p-hint">Додайте чітке фото обличчя або створіть еталон камерою. Еталон потрібен для розпізнавання.</p>
       </div>
     </div>
   </section>
