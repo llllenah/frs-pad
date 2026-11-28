@@ -62,6 +62,7 @@
       <div class="cap small">Зареєстровано осіб</div>
       <div class="big-num" id="m-count">–</div>
       <div class="muted" id="m-locked"></div>
+      <div class="muted" id="m-readiness" role="status"></div>
       <ul class="ids" id="m-ids"></ul>
       <div class="row">
         <button class="btn sm" id="m-reload" title="Перечитати data/enrolled і еталони в пам'яті сервера">Оновити</button>
@@ -140,6 +141,7 @@
       <div class="cap small">Сеанс</div>
       <div class="mono" id="v-code">–</div>
       <div class="muted" id="v-state">сеанс не розпочато</div>
+      <div class="muted" id="v-session-time" role="timer"></div>
       <a class="btn sm back" id="v-back" href="#/monitor" hidden>← До моніторингу</a>
     </div>
 
@@ -228,6 +230,7 @@
       <button class="btn" id="v-repeat" disabled>Повторити</button>
       <button class="btn primary" id="v-main" disabled>Почати сеанс</button>
     </div>
+    <p class="hint" id="v-start-hint" role="status"></p>
   </aside>
 </main>
 
@@ -349,6 +352,7 @@
       <div>Осіб у базі: <b id="p-count">–</b></div>
       <div>зашифровано: <b id="p-enc">–</b></div>
       <div>лише в пам'яті: <b id="p-mem">–</b></div>
+      <div>недоступно: <b id="p-locked">–</b></div>
     </div>
     <p class="hint" style="margin-top:16px" id="p-keynote"></p>
     <div class="note">Робоче місце оператора · курсова робота</div>
@@ -363,7 +367,11 @@
     <div class="grid2">
       <div class="card">
         <h2>Особи</h2>
-        <input id="p-search" class="search" placeholder="Пошук за псевдонімом" spellcheck="false" autocomplete="off" aria-label="Пошук за псевдонімом">
+        <div class="row">
+          <input id="p-search" class="search" placeholder="Пошук за псевдонімом" spellcheck="false" autocomplete="off" aria-label="Пошук за псевдонімом">
+          <button class="btn sm" id="p-refresh">Оновити базу</button>
+        </div>
+        <p class="hint" id="p-results" role="status"></p>
         <div class="table-wrap">
           <table class="table" id="p-table">
             <thead><tr><th>Псевдонім</th><th>Зберігання</th><th>Зареєстровано</th><th></th></tr></thead>

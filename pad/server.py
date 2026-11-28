@@ -489,10 +489,19 @@ class PadService:
             if path is not None:
                 registered = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
             stored = p["stored"]
-            if stored == "encrypted" and self.key is None:
-                stored = "locked"
+            if stored == "encrypted" and not self._decryptable(path):
+                stored = "locked"   # ключ не задано або інший: еталон не розшифровується
             rows.append({"id": pid, "stored": stored, "registered": registered})
         return {"persons": rows, "key_set": self.key is not None, "count": len(rows)}
+
+    def _decryptable(self, path: Path) -> bool:
+        if self.key is None:
+            return False
+        try:
+            load_embedding(path, self.key)
+            return True
+        except DecryptionError:
+            return False
 
     def delete_person(self, person_id: str) -> dict:
         """Видаляє еталон особи: файл з data/enrolled (зашифрований і застарілий відкритий) і пам'ять."""
@@ -633,7 +642,8 @@ class PadService:
                 if enrolled is None:
                     raise HTTPException(404, f"особу {claimed} не зареєстровано: спершу додайте еталон")
                 identity_threshold = self.gallery.threshold
-            s = manager.start_session(claimed, req.operator_id, enrolled, identity_threshold)
+            s = manager.start_session(claimed, req.operator_id, enrolled, identity_threshold,
+                                      t_created=None if self.trust_client_time else self.clock())
             code = f"{'VS' if req.mode == 'verify' else 'RS'}-{datetime.now():%Y-%m-%d}-{s.id:04d}"
             live = LiveSession(manager, s, req.mode, code, source, metadata, origin=req.origin)
             if req.mode == "record":
@@ -718,7 +728,12 @@ class PadService:
         """Стан сеансу для екранних форм."""
         s, m = live.session, live.manager
         st = m.settings
-        status = m.status(s)
+        now = None
+        if not self.trust_client_time and not live.cancelled:
+            now = self.clock()   # сеанс без нових кадрів теж завершується за граничною тривалістю
+            if live.decision is None and m.expire(s, now):
+                self._finish(live)
+        status = m.status(s, now if now is not None and not s.state.is_final else None)
         t0 = s.t_started or 0.0
         t, s_ref, s_enr = s.series_arrays()
         state = "cancelled" if live.cancelled else s.state.value
@@ -1419,19 +1434,28 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         cookie = request.cookies.get(flow_cookie)
         state = request.query_params.get("state")
         code = request.query_params.get("code")
+        if request.query_params.get("error") == "access_denied":
+            response = google_redirect("/?auth_error=google_cancelled")
+            response.delete_cookie(flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure)
+            return response
         try:
             if not (cookie and state and code) or "error" in request.query_params:
                 raise GoogleLoginDenied
             email, subject = google.complete(cookie, state, code, auth.secret)
+            auth.ensure_unlocked(email)
             user = auth.store.bind_google(email, subject)
             token, _ = auth.issue(user)
             response = google_redirect("/")
             auth.audit(user, "увійшов через Google")
             set_session_cookie(response, token, google_secure)
-        except (GoogleLoginDenied, AuthError):
+        except AuthError as exc:
+            log.warning("вхід через Google відхилено: %s", exc)
+            response = google_redirect(f"/?auth_error={'google_locked' if exc.status == 429 else 'google_denied'}")
+        except GoogleLoginDenied:
+            log.warning("вхід через Google відхилено: недійсна відповідь Google")
             response = google_redirect("/?auth_error=google_denied")
-        except (httpx.HTTPError, OSError):
-            log.warning("не вдалося завершити вхід через Google")
+        except (httpx.HTTPError, OSError) as exc:
+            log.warning("не вдалося завершити вхід через Google: %s", type(exc).__name__)
             response = google_redirect("/?auth_error=google_unavailable")
         response.delete_cookie(flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure)
         return response
@@ -1549,7 +1573,8 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     @app.get("/api/stats")
     def get_stats():
         with service.lock:
-            return jsonable(service.stats.summary()) if service.stats.frames else {"frames": 0}
+            stats = service.stats
+            return jsonable(stats.summary()) if stats.frames or stats.decisions else {"frames": 0}
 
     @app.get("/api/monitor")
     def get_monitor():

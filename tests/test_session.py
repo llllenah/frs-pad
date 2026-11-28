@@ -135,6 +135,14 @@ def test_session_timeout():
     assert s.state == S.FAILED and s.failure_reason == "timeout"
 
 
+def test_session_timeout_keeps_the_same_budget_after_retry():
+    settings = PadSettings(session_timeout_s=8.0)
+    s = run(SessionManager(ConstClassifier(0.1), settings), Actor(perform=False))
+    assert s.attempt_no == 2
+    assert s.failure_reason == "timeout"
+    assert s.decision.explanation["duration_s"] == 8.0
+
+
 def test_frames_after_final_state_are_ignored():
     manager = SessionManager(ConstClassifier(0.1))
     actor = Actor()

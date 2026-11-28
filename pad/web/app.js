@@ -20,7 +20,7 @@ const DECISION_TEXT = {
 };
 const STORED_TEXT = {
   encrypted: 'зашифрований файл', plain: 'відкритий .npy (застарілий)', memory: 'лише в пам\'яті сервера',
-  locked: 'зашифровано, ключ не задано',
+  locked: 'зашифровано, недоступний для перевірки',
 };
 const MAIN_FEATURES = [
   ['s_ref_before_mean', 'Подібність до виклику', 2],
@@ -39,13 +39,14 @@ const LIGHT_SHORT = { normal: 'норм.', low: 'слабке', bright: 'яск�
 // Рамки моніторингу: відома особа – зелена, невідома – червона (єдині кольорові елементи інтерфейсу).
 const KNOWN_COLOR = '#16a34a', UNKNOWN_COLOR = '#dc2626';
 const FAIL_REASON = {
-  timeout: 'перевищено тривалість спроби', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
+  timeout: 'вичерпано час сеансу', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
   error: 'збій модуля', identity_mismatch: 'обличчя не відповідає заявленій особі',
 };
 const LEVEL_TEXT = { alarm: 'тривога', warn: 'не пройдено', ok: 'підтверджено', info: 'у базі' };
 
 const App = {
-  config: null, participants: [], view: 'verify',
+  config: null, persons: null, personsError: '', view: 'verify',
+  verifyFrom: '', sessionStarting: false,
   session: null, frame: null, enroll: null, recordings: null, monitor: null,
   incidents: [], lastEventId: null, lastHash: '#/monitor',
 };
@@ -114,7 +115,8 @@ const Sound = {
 function incidentView(e) {
   if (e.kind === 'unknown') {
     return { title: 'Невідома особа', head: 'ТРИВОГА · НЕВІДОМА ОСОБА',
-      sub: e.similarity != null ? `подібність ${fmt(e.similarity)} – обличчя немає в базі` : 'база еталонів порожня' };
+      sub: e.similarity != null ? `подібність ${fmt(e.similarity)} · збігу з доступними еталонами немає`
+        : 'на момент події не було доступних еталонів' };
   }
   if (e.kind === 'known') return { title: `${e.person_id} – особа з бази`, head: '', sub: `подібність ${fmt(e.similarity)}` };
   const who = e.person_id;
@@ -170,15 +172,20 @@ const Popups = {
       ? `<button class="btn sm" data-act="review">Переглянути сеанс</button>`
       : `<button class="btn sm" data-act="details">Деталі</button>`;
     el.innerHTML = `${thumb(e)}
-      <div class="txt"><b>${esc(v.head)}</b><span>${esc(e.kind === 'unknown' ? 'Обличчя в кадрі не знайдено в базі еталонів' : v.title)}</span>
+      <div class="txt"><b>${esc(v.head)}</b><span>${esc(v.title)}</span>
         <small>${esc(e.time)} · ${esc(v.sub)}</small></div>
-      <div class="acts">${action}<button class="btn sm" data-act="close">${e.level === 'ok' ? 'Закрити' : 'Прийнято'}</button></div>`;
+      <div class="acts">${action}<button class="btn sm" data-act="close">Закрити сповіщення</button></div>`;
     el.addEventListener('click', ev => {
       const act = ev.target.closest('[data-act]');
       if (!act) return;
-      el.remove();
-      if (act.dataset.act === 'review') location.hash = `#/review/${encodeURIComponent(e.review)}`;
-      else if (act.dataset.act === 'details') openIncident(e.id);
+      if (act.dataset.act === 'review') {
+        el.remove();
+        location.hash = `#/review/${encodeURIComponent(e.review)}`;
+      } else if (act.dataset.act === 'details') {
+        openIncident(e.id);
+      } else {
+        el.remove();
+      }
     });
     box.prepend(el);
     while (box.children.length > 3) box.lastElementChild.remove();
@@ -187,13 +194,23 @@ const Popups = {
   },
 };
 
+let incidentTrigger = null;
 function openIncident(id) {
   const e = App.incidents.find(x => x.id === id);
   if (!e) return;
   const v = incidentView(e);
   $('#inc-title').textContent = v.title;
-  $('#inc-photo').innerHTML = e.snapshot ? `<img src="${snapshotUrl(e)}" alt="Знімок обличчя">`
-    : '<div class="noimg">знімка немає<br><small>зберігаються лише останні 50 і лише до перезапуску сервера</small></div>';
+  const photo = $('#inc-photo');
+  const showMissing = () => {
+    photo.innerHTML = '<div class="noimg">Знімок недоступний<br><small>Сервер зберігає до 50 знімків у пам’яті до перезапуску.</small></div>';
+  };
+  if (e.snapshot) {
+    const image = document.createElement('img');
+    image.alt = 'Знімок обличчя під час події';
+    image.addEventListener('error', () => { if (image.parentNode === photo) showMissing(); }, { once: true });
+    photo.replaceChildren(image);
+    image.src = snapshotUrl(e);
+  } else showMissing();
   const rows = [['Час', `${e.date || ''} ${e.time}`.trim()]];
   if (e.kind === 'pad') {
     rows.push(['Подія', 'перевірка активними викликами'], ['Заявлена особа', e.person_id],
@@ -203,19 +220,29 @@ function openIncident(id) {
   } else {
     rows.push(['Подія', e.kind === 'unknown' ? 'невідома особа в кадрі' : 'відома особа в кадрі'],
       ['Особа', e.kind === 'unknown' ? 'невідома' : e.person_id], ['Подібність', fmt(e.similarity)]);
-    if (e.kind === 'unknown' && e.nearest) rows.push(['Найближчий еталон', e.nearest]);
+    if (e.kind === 'unknown') {
+      rows.push(['Результат пошуку', v.sub]);
+      if (e.nearest) rows.push(['Найближчий еталон без підтвердженого збігу', e.nearest]);
+    }
   }
   $('#inc-info').innerHTML = rows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('');
   let foot = '';
   if (e.review) foot = `<button class="btn primary" data-review-open="${esc(e.review)}">Переглянути сеанс</button>`;
   else if (e.kind === 'pad') foot = '<span class="muted">кадри сеансу вже видалено з пам\'яті сервера (зберігаються 5 останніх)</span>';
-  else foot = '<span class="muted">відео моніторингу не записується, зберігається лише знімок у пам\'яті сервера</span>';
+  else if (e.kind === 'unknown') foot = '<span class="muted">Звірте документи особи перед рішенням про допуск.</span>';
+  else foot = '<span class="muted">Рішення про допуск приймає охоронець.</span>';
   $('#inc-foot').innerHTML = foot;
+  incidentTrigger = document.activeElement;
   $('#incident').hidden = false;
   $('#inc-close').focus();
 }
 
-function closeIncident() { $('#incident').hidden = true; }
+function closeIncident(restoreFocus = true) {
+  if ($('#incident').hidden) return;
+  $('#incident').hidden = true;
+  if (restoreFocus && incidentTrigger?.isConnected) incidentTrigger.focus();
+  incidentTrigger = null;
+}
 
 // Журнал у вкладці «Моніторинг»: рядки перебудовуються лише для нових або змінених подій,
 // щоб знімки не завантажувалися щоразу заново.
@@ -242,8 +269,8 @@ function renderIncidents() {
   const ul = $('#m-incidents');
   const only = $('#m-only-alarms').checked;
   const query = $('#m-event-search').value.trim().toLowerCase();
-  const list = App.incidents.filter(e => (!only || e.level !== 'info') &&
-    (!query || `${e.person_id || ''} ${e.date || ''} ${e.time || ''} ${incidentView(e).title}`.toLowerCase().includes(query))).slice(0, 100);
+  const list = App.incidents.filter(e => (!only || e.level === 'alarm') &&
+    (!query || `${e.person_id || ''} ${e.date || ''} ${e.time || ''} ${LEVEL_TEXT[e.level] || ''} ${incidentView(e).title}`.toLowerCase().includes(query))).slice(0, 100);
   if (!list.length) {
     ul.innerHTML = `<li class="empty">${query ? 'За запитом подій не знайдено' : only ? 'тривог ще немає' : 'подій ще немає'}</li>`;
     return;
@@ -297,6 +324,8 @@ function readAuthError() {
   history.replaceState(history.state, '', url);
   switch (error) {
     case 'google_denied': return 'Не вдалося увійти через Google. Перевірте, чи адміністратор створив обліковий запис для вашої адреси Google.';
+    case 'google_cancelled': return 'Вхід через Google скасовано.';
+    case 'google_locked': return 'Забагато невдалих спроб входу. Спробуйте пізніше.';
     case 'google_unavailable': return 'Вхід через Google тимчасово недоступний. Спробуйте ще раз або увійдіть із паролем.';
     default: return '';
   }
@@ -334,7 +363,6 @@ const Auth = {
     try {
       const providers = await api('/api/auth/providers');
       google = providers?.google === true;
-      if (!google) status = 'Вхід через Google не налаштовано для цієї системи.';
     } catch (_) {
       status = 'Не вдалося перевірити доступність входу через Google.';
     }
@@ -520,12 +548,15 @@ const Stream = {
       setLive();
       refreshIncidents(true);   // після перепідключення старі події не сповіщаються ще раз
       if (App.view === 'monitor') this.send({ cmd: 'monitor', on: true });
+      render();
       schedule();
     };
     ws.onclose = ev => {
       this.open = false;
       this.inflight = false;
+      App.frame = null;
       setLive();
+      render();
       // 4401 – потрібно увійти знову; з'єднання відновлюється після входу
       if (ev.code === 4401) {
         if (App.user) Auth.showLogin('Сесія завершилася: увійдіть знову');
@@ -643,16 +674,21 @@ async function refreshSession() {
 }
 
 async function startSession(body) {
-  if (!Cam.active) { toast('Спершу увімкніть камеру', 'err'); return; }
+  if (App.sessionStarting || isActive(App.session)) return;
+  if (!Cam.active) { toast('Увімкніть камеру або виберіть відеофайл', 'err'); return; }
   if (!Stream.open) { toast('Немає з\'єднання з сервером', 'err'); return; }
+  App.sessionStarting = true;
+  render();
   try {
     const s = await api('/api/sessions', { json: body });
     App.session = s;
     App.enroll = null;
     Stream.send({ cmd: 'attach', session_id: s.id });
-    render();
   } catch (e) {
     toast(e.message, 'err');
+  } finally {
+    App.sessionStarting = false;
+    render();
   }
 }
 
@@ -663,32 +699,50 @@ async function cancelSession() {
 }
 
 function startVerify() {
-  return startSession({ mode: 'verify', claimed_person_id: $('#v-person').value.trim() });
+  if (verifyProblem()) return;
+  return startSession({ mode: 'verify', claimed_person_id: $('#v-person').value.trim(),
+    origin: App.verifyFrom === 'monitor' ? 'monitor' : '' });
 }
 
-// З моніторингу: перевірка розпізнаної особи активними викликами (захист від підміни обличчя).
-async function checkPerson(pid) {
-  if (isActive(App.session)) { toast('Спершу завершіть поточний сеанс', 'err'); return; }
+function checkPerson(pid, from) {
+  if (App.sessionStarting || isActive(App.session) || App.enroll) {
+    toast('Спершу дочекайтеся завершення поточного сеансу або реєстрації', 'err');
+    return;
+  }
+  if (App.session?.mode === 'verify') App.session = null;
+  App.verifyFrom = from;
   $('#v-person').value = pid;
-  refreshParticipants();
+  renderPersonInfo();
   location.hash = '#/verify';
-  await startSession({ mode: 'verify', claimed_person_id: pid, origin: 'monitor' });
 }
 
 // ----- еталони -----
 
-async function refreshParticipants() {
-  try { App.participants = await api('/api/participants'); } catch (_) { App.participants = []; }
-  $('#persons').innerHTML = App.participants.map(p => `<option value="${esc(p.id)}">`).join('');
-  renderPersonInfo();
+function selectedPerson() {
+  const id = $('#v-person').value.trim();
+  return App.persons?.persons.find(p => p.id === id);
 }
 
 function renderPersonInfo() {
   const id = $('#v-person').value.trim();
-  const p = App.participants.find(x => x.id === id);
-  let text = p ? `еталон: ${STORED_TEXT[p.stored] || p.stored}` : 'еталон не зареєстровано: спершу додайте особу до бази';
-  if (p && p.stored === 'encrypted' && !App.config.encryption.key_set) text = `еталон: ${STORED_TEXT.locked}`;
+  const p = selectedPerson();
+  const text = App.personsError || (!App.persons ? 'Завантаження бази осіб…'
+    : p ? `Еталон: ${STORED_TEXT[p.stored] || p.stored}`
+      : id ? 'Еталон за цим псевдонімом відсутній' : 'Виберіть псевдонім із бази осіб');
   $('#v-person-info').textContent = text;
+}
+
+function verifyProblem() {
+  if (App.sessionStarting) return 'Починається сеанс…';
+  if (isActive(App.session)) return 'Спершу завершіть поточний сеанс.';
+  if (App.enroll) return 'Дочекайтеся завершення реєстрації еталона.';
+  if (App.personsError || !App.persons) return 'Дочекайтеся завантаження бази осіб або відкрийте її, щоб повторити.';
+  const p = selectedPerson();
+  if (!p) return 'Виберіть зареєстровану особу.';
+  if (p.stored === 'locked') return 'Еталон недоступний. Зверніться до адміністратора.';
+  if (!Stream.open) return 'Відновлюється з’єднання із сервером.';
+  if (!Cam.active) return 'Увімкніть камеру або виберіть відеофайл.';
+  return '';
 }
 
 function onEnroll(e) {
@@ -696,8 +750,7 @@ function onEnroll(e) {
   if (!e.done) return;
   if (e.ok) {
     toast(`Еталон ${e.person_id} зареєстровано: ${STORED_TEXT[e.stored]}`);
-    refreshParticipants();
-    if (App.view === 'persons') refreshPersons();
+    refreshPersons();
   } else {
     toast(e.message, 'err');
   }
@@ -713,7 +766,7 @@ async function enrollPhoto(file) {
   try {
     const r = await api(`/api/participants/${encodeURIComponent(id)}/image`, { body: file });
     toast(`Еталон ${r.person_id} з фото: ${STORED_TEXT[r.stored]}`);
-    refreshParticipants();
+    refreshPersons();
   } catch (e) {
     toast(e.message, 'err');
   }
@@ -958,7 +1011,8 @@ function measureText(s) {
 }
 
 function renderVerify() {
-  const s = App.session && App.session.mode === 'verify' ? App.session : null;
+  const last = App.session;
+  const s = last?.mode === 'verify' && last.claimed_person_id === $('#v-person').value.trim() ? last : null;
   const f = App.frame;
   drawFrame($('#v-canvas'), f, boxLabel(s));
 
@@ -982,8 +1036,13 @@ function renderVerify() {
 
   // ліва колонка
   $('#v-code').textContent = s ? s.code : '–';
-  $('#v-back').hidden = !(s && s.origin === 'monitor');
+  const back = $('#v-back');
+  back.hidden = !App.verifyFrom;
+  back.href = App.verifyFrom === 'monitor' ? '#/monitor' : '#/persons';
+  back.textContent = App.verifyFrom === 'monitor' ? '← До моніторингу' : '← До бази осіб';
   $('#v-state').textContent = s ? `стан: ${s.state_text}` : (App.enroll ? 'реєстрація еталона…' : 'сеанс не розпочато');
+  const sessionRemaining = s?.status.session_remaining;
+  $('#v-session-time').textContent = sessionRemaining == null ? '' : `Час до кінця сеансу: ${Math.ceil(sessionRemaining)} с`;
   const list = $('#v-challenges');
   if (s && s.challenges.length) {
     list.innerHTML = s.challenges.map((c, i) => {
@@ -1052,10 +1111,15 @@ function renderVerify() {
 
   // кнопки
   const active = isActive(s);
+  const problem = active ? '' : verifyProblem();
   const main = $('#v-main');
   main.textContent = active ? 'Завершити' : 'Почати сеанс';
-  main.disabled = !active && (!Cam.active || !Stream.open || !!App.enroll || isActive(App.session));
-  $('#v-repeat').disabled = !s || !Cam.active || !!App.enroll;
+  main.disabled = !!problem;
+  const hint = $('#v-start-hint');
+  if (hint.textContent !== problem) hint.textContent = problem;
+  $('#v-person').disabled = active || App.sessionStarting || !!App.enroll;
+  $('#v-repeat').hidden = !s || active;
+  $('#v-repeat').disabled = !!problem;
   $('#v-enroll').disabled = !Cam.active || active || !!App.enroll;
 }
 
@@ -1073,12 +1137,18 @@ function renderMonitor() {
 
   // база еталонів
   const thr = mon ? mon.threshold : (st ? st.threshold : App.config.monitoring.threshold);
-  $('#m-count').textContent = mon ? mon.gallery : (st ? st.ids.length : '–');
+  const count = mon ? mon.gallery : st?.ids.length;
+  $('#m-count').textContent = count ?? '–';
+  $('#m-reload').disabled = !Stream.open;
   $('#m-ids').innerHTML = st ? st.ids.map(id => `<li>${esc(id)}</li>`).join('') : '';
   const locked = st ? st.locked : [];
   $('#m-locked').textContent = locked.length
-    ? `ще ${locked.length} зашифровано, ключ PAD_DATASET_KEY не задано або інший: ${locked.join(', ')}`
-    : (st && !st.ids.length ? 'база порожня – адміністратор додає еталони на вкладці «База осіб»' : '');
+    ? `Недоступні еталони (${locked.length}): ${locked.join(', ')}. Зверніться до адміністратора.`
+    : (count === 0 ? 'База порожня. Еталони додає адміністратор.' : '');
+  $('#m-readiness').textContent = !Stream.open ? 'З’єднання із сервером відновлюється.'
+    : count == null ? 'Завантажується база еталонів…'
+      : count === 0 ? 'Немає доступних еталонів для розпізнавання.'
+        : !Cam.active ? 'Увімкніть камеру або виберіть відеофайл.' : '';
   $('#m-threshold').textContent = fmt(thr);
   $('#m-backend').textContent = st ? st.backend.split(' ')[0] : App.config.monitoring.backend.split(' ')[0];
   $('#m-backend').title = st ? st.backend : App.config.monitoring.backend;
@@ -1088,15 +1158,16 @@ function renderMonitor() {
   const alert = mon && mon.alert;
   $('#m-alert').hidden = !alert;
   if (alert) {
-    const who = alert.count > 1 ? `${alert.count} облич немає` : 'обличчя немає';
     const sim = alert.similarity != null ? ` · подібність ${fmt(alert.similarity)} < ${fmt(thr)}` : '';
-    $('#m-alert-sub').textContent = mon.gallery ? `${who} в базі еталонів${sim}` : 'база еталонів порожня';
+    $('#m-alert-sub').textContent = mon.gallery
+      ? `Облич без збігу з доступними еталонами: ${alert.count}${sim}`
+      : 'Обличчя виявлено. Немає доступних еталонів для порівняння.';
   }
 
   // обличчя в кадрі: список перебудовується лише тоді, коли змінився склад облич,
   // інакше кнопка «Перевірити» зникала б між натисканням і відпусканням
   const faces = mon ? mon.faces : [];
-  const key = faces.map(x => (x.known ? x.person_id : '?')).join('|');
+  const key = `${Cam.active}|${Stream.open}|${faces.map(x => (x.known ? x.person_id : '?')).join('|')}`;
   const list = $('#m-faces');
   if (key !== facesKey) {
     facesKey = key;
@@ -1104,7 +1175,7 @@ function renderMonitor() {
       ? `<li class="known"><i></i><span class="who">${esc(x.person_id)}</span><span class="sim"></span>
          <button class="btn sm" data-check="${esc(x.person_id)}" title="Сеанс верифікації з активними викликами для ${esc(x.person_id)}">Перевірити</button></li>`
       : `<li class="unknown"><i></i><span class="who">Невідома особа<small></small></span><span class="sim"></span></li>`).join('')
-      : `<li class="empty">${Cam.active ? 'облич не виявлено' : 'камеру не ввімкнено'}</li>`;
+      : `<li class="empty">${!Cam.active ? 'Камеру не ввімкнено' : !Stream.open ? 'Немає з’єднання' : 'Облич не виявлено'}</li>`;
   }
   $$('#m-faces li:not(.empty)').forEach((li, i) => {
     const x = faces[i];
@@ -1646,7 +1717,7 @@ function confirmDialog(title, text, yes = 'Видалити') {
 // ----- дашборд -----
 
 const fmtDateTime = iso => iso ? iso.replace('T', ' ').slice(0, 16) : '–';
-const STORED_SHORT = { encrypted: 'зашифровано', memory: 'лише в пам\'яті', plain: 'відкритий .npy', locked: 'зашифровано, ключ не задано' };
+const STORED_SHORT = { encrypted: 'зашифровано', memory: 'лише в пам\'яті', plain: 'відкритий .npy', locked: 'еталон недоступний' };
 
 async function refreshDashboard() {
   let d;
@@ -1683,31 +1754,51 @@ async function refreshDashboard() {
 // ----- база осіб -----
 
 async function refreshPersons() {
-  let d;
-  try { d = await api('/api/persons'); } catch (e) { toast(e.message, 'err'); return; }
-  App.persons = d;
-  $('#p-count').textContent = d.count;
-  $('#p-enc').textContent = d.persons.filter(p => p.stored === 'encrypted' || p.stored === 'locked').length;
-  $('#p-mem').textContent = d.persons.filter(p => p.stored === 'memory').length;
-  $('#p-keynote').textContent = d.key_set
-    ? 'Ключ PAD_DATASET_KEY задано: нові еталони зберігаються зашифрованими (AES-256-GCM).'
-    : 'Ключ PAD_DATASET_KEY не задано: нові еталони лишаються в пам\'яті сервера до перезапуску, зашифровані файли не читаються.';
+  const button = $('#p-refresh');
+  if (button.disabled) return;
+  button.disabled = true;
+  try {
+    App.persons = await api('/api/persons');
+    App.personsError = '';
+  } catch (e) {
+    App.persons = null;
+    App.personsError = `Не вдалося завантажити базу осіб. ${e.message}`;
+  } finally {
+    button.disabled = false;
+  }
+  const d = App.persons;
+  $('#persons').innerHTML = d ? d.persons.map(p => `<option value="${esc(p.id)}">`).join('') : '';
+  $('#p-count').textContent = d?.count ?? '–';
+  $('#p-enc').textContent = d ? d.persons.filter(p => ['encrypted', 'locked'].includes(p.stored)).length : '–';
+  $('#p-mem').textContent = d ? d.persons.filter(p => p.stored === 'memory').length : '–';
+  $('#p-locked').textContent = d ? d.persons.filter(p => p.stored === 'locked').length : '–';
+  $('#p-keynote').textContent = !d ? '' : d.key_set
+    ? 'Нові еталони зберігаються зашифрованими (AES-256-GCM).'
+    : 'Ключ шифрування не задано. Нові еталони лишаються в пам’яті до перезапуску сервера.';
   renderPersonsTable();
+  renderPersonInfo();
+  render();
 }
 
 function renderPersonsTable() {
   const d = App.persons;
   const body = $('#p-table tbody');
-  if (!d) return;
+  const status = $('#p-results');
+  if (!d) {
+    status.textContent = App.personsError ? `${App.personsError} Натисніть «Оновити базу».` : 'Завантаження…';
+    body.replaceChildren();
+    return;
+  }
   const q = $('#p-search').value.trim().toLowerCase();
   const rows = d.persons.filter(p => !q || p.id.toLowerCase().includes(q));
+  status.textContent = q ? `Знайдено ${rows.length} з ${d.count}` : `Усього осіб: ${d.count}`;
   body.innerHTML = rows.length ? rows.map(p => `<tr>
       <td class="mono"><b>${esc(p.id)}</b></td><td>${esc(STORED_SHORT[p.stored] || p.stored)}</td>
       <td class="mono">${esc(fmtDateTime(p.registered))}</td>
-      <td class="acts"><button class="btn sm" data-p-check="${esc(p.id)}" title="Сеанс перевірки викликами для ${esc(p.id)}">Перевірити</button>
+      <td class="acts"><button class="btn sm" data-p-check="${esc(p.id)}" aria-label="Перевірити ${esc(p.id)}"${p.stored === 'locked' ? ' disabled' : ''}>Перевірити</button>
         ${isAdmin() ? `<button class="btn sm" data-p-del="${esc(p.id)}">Видалити</button>` : ''}</td></tr>`).join('')
-    : `<tr class="empty"><td colspan="4">${d.persons.length ? 'нічого не знайдено'
-      : isAdmin() ? 'база порожня – додайте особу з фото або з камери' : 'база порожня – осіб додає адміністратор'}</td></tr>`;
+    : `<tr class="empty"><td colspan="4">${d.persons.length ? 'За цим псевдонімом нікого не знайдено.'
+      : isAdmin() ? 'База порожня. Додайте еталон з фото або камери.' : 'База порожня. Еталони додає адміністратор.'}</td></tr>`;
 }
 
 async function deletePerson(pid) {
@@ -1719,7 +1810,6 @@ async function deletePerson(pid) {
     toast(`Еталон ${pid} видалено`);
   } catch (e) { toast(e.message, 'err'); }
   refreshPersons();
-  refreshParticipants();
 }
 
 function personId() {
@@ -1739,7 +1829,6 @@ async function addPersonPhoto(file) {
     toast(`Особу ${r.person_id} додано з фото: ${STORED_TEXT[r.stored]}`);
   } catch (e) { toast(e.message, 'err'); }
   refreshPersons();
-  refreshParticipants();
 }
 
 function addPersonCamera() {
@@ -1781,7 +1870,7 @@ function showSettings(s) {
   $('#s-pad-info').innerHTML = kv([
     ['Викликів у сеансі', s.challenge_count], ['Тривалість виклику', `${fmt(s.duration_s, 1)} с`],
     ['Типи викликів', s.challenge_types_short.join(' · ')], ['Повторних спроб', s.max_retries],
-    ['Обмеження однієї спроби', `${fmt(s.session_timeout_s, 0)} с`], ['Файл класифікатора', file],
+    ['Гранична тривалість сеансу', `${fmt(s.session_timeout_s, 0)} с`], ['Файл класифікатора', file],
     ['Версія моделі', s.classifier_version],
   ]);
   $('#s-rec-info').innerHTML = kv([
@@ -1968,7 +2057,7 @@ function bind() {
   $('#m-reload').addEventListener('click', () => Stream.send({ cmd: 'monitor', on: true }));
   $('#m-faces').addEventListener('click', e => {
     const b = e.target.closest('[data-check]');
-    if (b) checkPerson(b.dataset.check);
+    if (b) checkPerson(b.dataset.check, 'monitor');
   });
   $('#v-enroll').addEventListener('click', startEnroll);
   $('#v-photo').addEventListener('change', e => { if (e.target.files[0]) enrollPhoto(e.target.files[0]); e.target.value = ''; });
@@ -1995,11 +2084,12 @@ function bind() {
   });
   setInterval(() => { if (App.view === 'dashboard') refreshDashboard(); }, 3000);
   $('#p-search').addEventListener('input', renderPersonsTable);
+  $('#p-refresh').addEventListener('click', refreshPersons);
   $('#p-table').addEventListener('click', e => {
     const del = e.target.closest('[data-p-del]');
     if (del) deletePerson(del.dataset.pDel);
     const chk = e.target.closest('[data-p-check]');
-    if (chk) checkPerson(chk.dataset.pCheck);
+    if (chk) checkPerson(chk.dataset.pCheck, 'persons');
   });
   $('#p-photo').addEventListener('change', e => { if (e.target.files[0]) addPersonPhoto(e.target.files[0]); e.target.value = ''; });
   $('#p-cam').addEventListener('click', addPersonCamera);
@@ -2116,7 +2206,7 @@ async function start() {
   Sound.init();
   bind();
   await fillDevices();
-  await refreshParticipants();
+  await refreshPersons();
   await refreshIncidents(true);   // події до відкриття сторінки – у журналі, але без сповіщень
   route();
   Stream.connect();
