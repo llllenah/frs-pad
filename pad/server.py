@@ -80,7 +80,8 @@ from .google_auth import CALLBACK_PATH, FLOW_COOKIE, FLOW_TTL_S, GoogleLogin, Go
 from .identify import FaceGallery, MonitorSettings
 from .detector import box_iou
 from .pipeline import enroll_embedding
-from .review import UID_RE, ReviewData, ReviewError, SessionRef, build_meta, encode_frame, find_sessions, prepare
+from .review import (REVIEW_WIDTH, UID_RE, ReviewData, ReviewError, SessionRef, build_meta, encode_frame,
+                     find_sessions, prepare)
 from .session import SessionManager, VerificationSession
 from .settings import CHALLENGE_TYPES, PadSettings
 from .storage import (SUFFIX, DecryptionError, encrypt_file, find_embedding, load_embedding,
@@ -332,6 +333,7 @@ class LiveSession:
     origin: str = ""
     snapshot: bytes | None = None                     # обличчя на початку сеансу (для журналу)
     frames: list = field(default_factory=list)        # (час, JPEG) – кадри для перегляду сеансу
+    marks: list = field(default_factory=list)         # точки обличчя, кистей і рамка кожного з цих кадрів
 
 
 @dataclass
@@ -764,7 +766,7 @@ class PadService:
         if live.session.state.is_final or live.cancelled:
             return
         live.cancelled = True
-        live.frames = []
+        live.frames, live.marks = [], []
         if live.recorder is not None:
             live.recorder.abort()
             live.recorder = None
@@ -798,7 +800,7 @@ class PadService:
                 self.memory_reviews[live.code] = live
                 while len(self.memory_reviews) > MEMORY_REVIEWS:
                     _, old = self.memory_reviews.popitem(last=False)
-                    old.frames = []
+                    old.frames, old.marks = [], []
                 review = live.code
             self._event("pad", s.claimed_person_id, None, decision=dec["decision"], score=dec["score"],
                         code=live.code, origin=live.origin, review=review,
@@ -1012,6 +1014,7 @@ class PadService:
         if live.frames and t - live.frames[-1][0] < REVIEW_FRAME_GAP_S:
             return
         live.frames.append((t, encode_frame(frame)))
+        live.marks.append(review_marks(data, self.pipeline.last_box, frame.shape[1]))
 
     def _check(self, data) -> dict:
         """Блок «Перевірка виконання»: кількість точок і кути голови."""
@@ -1389,13 +1392,14 @@ class PadService:
                 return None
             t0 = live.session.t_started or 0.0
             frames = list(live.frames)
+            marks = list(live.marks)
             record = {"metadata": {"claimed_identity": live.session.claimed_person_id, "interface": "web",
                                    "source": "monitor" if live.origin == "monitor" else "verify"},
                       "settings": live.manager.settings.to_dict(), "decision": live.decision}
         meta = build_meta(record, [t - t0 for t, _ in frames], uid=uid, layout="memory",
                           frame_size=None)
         h, w = cv2.imdecode(np.frombuffer(frames[0][1], np.uint8), cv2.IMREAD_GRAYSCALE).shape[:2]
-        meta["frames"].update(width=w, height=h)
+        meta["frames"].update(width=w, height=h, marks=marks if len(marks) == len(frames) else None)
         meta["code"] = live.code
         return meta, [jpeg for _, jpeg in frames]
 
@@ -1446,6 +1450,16 @@ class PadService:
         if not 0 <= index < len(frames):
             raise HTTPException(404, "кадру з таким номером немає")
         return frames[index]
+
+
+def review_marks(data, box, width: int) -> dict:
+    """Точки Face Mesh (кожна четверта, як на живому відео), кисті і рамка обличчя
+    у координатах зменшеного кадру перегляду – щоб у записі сеансу було видно те саме, що під час нього."""
+    k = min(1.0, REVIEW_WIDTH / width)
+    pts = lambda a: np.round(np.asarray(a, dtype=float) * k).astype(int).ravel().tolist()  # noqa: E731
+    return {"face": None if data.face is None else pts(data.face[::4]),
+            "hands": [pts(h) for h in (data.hands or ([] if data.hand is None else [data.hand]))],
+            "box": None if box is None else [round(float(v) * k, 1) for v in box.bbox]}
 
 
 # ----- захист від запитів зі сторонніх сайтів -----

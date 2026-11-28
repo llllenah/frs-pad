@@ -144,7 +144,7 @@ function incidentView(e) {
   }
   if (e.kind === 'known') {
     return { title: `${e.person_id} – збіг із базою`, head: '', badge: 'збіг', sub: `подібність ${fmt(e.similarity)}`,
-      next: 'Збіг не означає дозволу на вхід. Рішення про допуск приймає охоронець.' };
+      next: 'Збіг не означає дозволу на вхід.' };
   }
   const who = e.person_id;
   if (e.decision === 'attack') {
@@ -159,7 +159,7 @@ function incidentView(e) {
   }
   return { title: `${who} – ознак підміни не виявлено`, head: 'ПЕРЕВІРКУ ПРОЙДЕНО', badge: 'пройдено',
     sub: `дії виконано, ознак підміни немає (оцінка ${fmt(e.score)})`,
-    next: 'Рішення про допуск приймає охоронець.' };
+    next: '' };
 }
 
 const snapshotUrl = e => `/api/incidents/${e.id}/snapshot.jpg`;
@@ -204,7 +204,7 @@ const Popups = {
       : `<button class="btn sm" data-act="details">Деталі</button>`;
     el.innerHTML = `${thumb(e)}
       <div class="txt"><b>${esc(v.head)}</b><span>${esc(v.title)}</span>
-        <small>${esc(e.time)}, ${esc(v.sub)}</small><small class="next">${esc(v.next)}</small></div>
+        <small>${esc(e.time)}, ${esc(v.sub)}</small>${v.next ? `<small class="next">${esc(v.next)}</small>` : ''}</div>
       <div class="acts">${action}<button class="btn sm" data-act="close">Закрити сповіщення</button></div>`;
     el.addEventListener('click', ev => {
       const act = ev.target.closest('[data-act]');
@@ -256,7 +256,7 @@ function openIncident(id) {
       if (e.nearest) rows.push(['Найближчий еталон без підтвердженого збігу', e.nearest]);
     }
   }
-  rows.push(['Що робити', v.next]);
+  if (v.next) rows.push(['Що робити', v.next]);
   $('#inc-info').innerHTML = rows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('');
   let foot = '';
   if (e.review) foot = `<button class="btn primary" data-review-open="${esc(e.review)}">Переглянути сеанс</button>`;
@@ -1159,6 +1159,29 @@ function drawFrame(canvas, m, label) {
   // інші люди в кадрі: хто це за базою; виклики перевіряються лише в обличчя з білою рамкою
   const others = plain ? faces : faces.filter(f => !f.target);
   if (others.length) drawIdentities(canvas, others, !plain);
+}
+
+// Точки обличчя, кисті і рамка кадру в записі сеансу – так само, як під час сеансу.
+// Кадр запису не віддзеркалений, тому координати беруться як є.
+function drawMarks(ctx, mk, W) {
+  if (!mk) return;
+  const k = W / 1280, same = x => x;
+  if (mk.face) {
+    ctx.fillStyle = 'rgba(255,255,255,0.8)';
+    const r = Math.max(1.2, 1.8 * k);
+    for (let i = 0; i < mk.face.length; i += 2) {
+      ctx.beginPath();
+      ctx.arc(mk.face[i], mk.face[i + 1], r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+  if (mk.box) {
+    const [x, y, w, h] = mk.box;
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = Math.max(1.5, 2.5 * k);
+    ctx.strokeRect(x, y, w, h);
+  }
+  for (const hand of mk.hands || []) drawHand(ctx, hand, same, k);
 }
 
 const HAND_BONES = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [5, 9], [9, 10], [10, 11], [11, 12],
@@ -2069,7 +2092,9 @@ const Review = {
     if (!bmp || token !== this.token) return;
     const c = $('#rv-canvas');
     if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; }
-    c.getContext('2d').drawImage(bmp, 0, 0);
+    const ctx = c.getContext('2d');
+    ctx.drawImage(bmp, 0, 0);
+    drawMarks(ctx, (this.meta.frames.marks || [])[i], c.width);
     this.shown = i;
   },
 

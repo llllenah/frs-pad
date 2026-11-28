@@ -359,6 +359,12 @@ def test_verification_result_in_journal_and_review(tmp_path, score, decision, le
     t = meta["frames"]["t"]
     assert t[0] == pytest.approx(0.0) and all(b - a >= 0.049 for a, b in zip(t, t[1:]))
     assert len(meta["series"]["t"]) >= len(t)
+    # точки обличчя, кистей і рамка кожного кадру – у координатах зменшеного кадру (640 px)
+    marks = meta["frames"]["marks"]
+    assert len(marks) == len(t) and all(m["face"] and m["box"] for m in marks)
+    assert any(m["hands"] for m in marks)
+    xs = [x for m in marks for x in m["face"][::2] + [x for h in m["hands"] for x in h[::2]]]
+    assert 0 <= min(xs) and max(xs) <= 640
     r = client.get(f"/api/review/{ev['review']}/frame/{len(t) - 1}.jpg")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert tree(service.data_dir) == ["incidents.jsonl"]
