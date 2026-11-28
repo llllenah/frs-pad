@@ -210,14 +210,20 @@ class Auth:
 
     # ----- вхід і вихід -----
 
-    def login(self, email: str, password: str) -> tuple[str, User, float]:
+    def ensure_unlocked(self, email: str) -> None:
+        """Тимчасове блокування після невдалих паролів діє для будь-якого способу входу."""
         key = (email or "").strip().lower()
         now = self.clock()
         with self.lock:
             until = self.locked_until.get(key, 0.0)
-            if until > now:
-                minutes = max(1, round((until - now) / 60))
-                raise AuthError(f"забагато невдалих спроб входу: обліковий запис заблоковано ще на {minutes} хв", 429)
+        if until > now:
+            minutes = max(1, round((until - now) / 60))
+            raise AuthError(f"забагато невдалих спроб входу: обліковий запис заблоковано ще на {minutes} хв", 429)
+
+    def login(self, email: str, password: str) -> tuple[str, User, float]:
+        key = (email or "").strip().lower()
+        now = self.clock()
+        self.ensure_unlocked(key)
         user = self.store.verify(key, password)
         if user is None or not user.active:
             with self.lock:

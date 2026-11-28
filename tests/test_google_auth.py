@@ -147,3 +147,21 @@ def test_google_uses_secure_host_cookie_on_https(google_app, monkeypatch):
     response = client.get("/api/auth/google/start", follow_redirects=False)
     cookie = response.headers["set-cookie"]
     assert cookie.startswith("__Host-frs_google_flow=") and "Path=/;" in cookie and "Secure" in cookie
+
+
+def test_google_respects_password_lockout(google_app, monkeypatch, signing_key):
+    client, auth = google_app
+    auth.locked_until[EMAIL] = auth.clock() + 600
+    fields = start(client)
+    mock_google(monkeypatch, signing_key, fields)
+    assert callback(client, fields["state"]).headers["location"] == "/?auth_error=google_locked"
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_google_cancelled_consent_clears_flow_cookie(google_app, monkeypatch):
+    client, _ = google_app
+    monkeypatch.setattr(GoogleLogin, "_client", lambda self: pytest.fail("contacted Google after cancel"))
+    start(client)
+    response = client.get("/api/auth/google/callback", params={"error": "access_denied"}, follow_redirects=False)
+    assert response.headers["location"] == "/?auth_error=google_cancelled"
+    assert 'frs_google_flow=""' in response.headers["set-cookie"] or "Max-Age=0" in response.headers["set-cookie"]

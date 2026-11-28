@@ -247,6 +247,15 @@ def test_encrypted_enrollment_without_key_is_locked(tmp_path):
     assert r.status_code == 409 and "PAD_DATASET_KEY" in r.json()["detail"]
 
 
+def test_person_with_wrong_encryption_key_is_shown_as_locked(tmp_path):
+    client, _ = make_client(tmp_path, key=b"u" * 32)
+    assert client.post("/api/participants/T01/image", content=JPEG).status_code == 200
+    other_client, _ = make_client(tmp_path, key=b"v" * 32)
+    person = next(p for p in other_client.get("/api/persons").json()["persons"] if p["id"] == "T01")
+    assert person["id"] == "T01" and person["stored"] == "locked"
+    assert other_client.post("/api/sessions", json={"claimed_person_id": "T01"}).status_code == 409
+
+
 def test_verification_requires_enrolled_person(tmp_path):
     """Без еталона заявленої особи сеанс не створюється: s_enr не можна підміняти на s_ref."""
     client, service = make_client(tmp_path, score=0.0)
@@ -284,6 +293,25 @@ def test_session_time_is_measured_by_server(tmp_path):
                 break
     assert reply["session"]["state"] == "bona_fide"
     assert 100.0 < reply["t"] and reply["session"]["decision"]["explanation"]["duration_s"] > 5.0
+
+
+def test_live_session_expires_without_frames(tmp_path):
+    client, service = make_client(tmp_path)
+    service.trust_client_time = False
+    now = 100.0
+    service.clock = lambda: now
+    session = client.post("/api/sessions", json={"claimed_person_id": "P01"}).json()
+    assert session["status"]["session_remaining"] == 20.0
+    url = f"/api/sessions/{session['id']}"
+    now += 19.0
+    assert client.get(url).json()["status"]["session_remaining"] == 1.0
+    now += 1.0
+    final = client.get(url).json()
+    assert final["state"] == "failed"
+    assert final["decision"]["explanation"]["reason"] == "timeout"
+    assert final["decision"]["explanation"]["duration_s"] == 20.0
+    assert client.get(url).json()["decision"] == final["decision"]
+    assert len(client.get("/api/stats").json()["decisions"]) == 1
 
 
 def test_enroll_from_image(tmp_path):

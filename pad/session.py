@@ -100,17 +100,20 @@ class SessionManager:
 
     def start_session(self, person_id, operator_id=None,
                       enrolled_embedding: np.ndarray | None = None,
-                      identity_threshold: float | None = None) -> VerificationSession:
+                      identity_threshold: float | None = None,
+                      t_created: float | None = None) -> VerificationSession:
         """Створює сеанс для заявленої особи. Перший кадр запускає фіксацію еталона.
 
         Якщо задано identity_threshold, після фіксації еталона сеансу перевіряється, що обличчя
         в кадрі відповідає заявленій особі (верифікація 1:1); без еталона з бази такий сеанс
-        не створюється, бо перевіряти нема з чим.
+        не створюється, бо перевіряти нема з чим. t_created (час сервера) відкриває відлік
+        граничної тривалості сеансу ще до першого кадру.
         """
         if identity_threshold is not None and enrolled_embedding is None:
             raise ValueError("для перевірки 1:1 потрібен еталон заявленої особи")
         s = VerificationSession(next(self._ids), person_id, operator_id, enrolled_embedding,
                                 identity_threshold)
+        s.t_started = t_created
         self.sessions[s.id] = s
         return s
 
@@ -150,8 +153,14 @@ class SessionManager:
         """Поточна інструкція, залишок часу і прогрес для екранної форми."""
         st = session.state
         t = session.last_t if t is None else t
+        limit = self.settings.session_timeout_s
+        session_remaining = None
+        if not st.is_final:
+            elapsed = t - session.t_started if t is not None and session.t_started is not None else 0.0
+            session_remaining = max(0.0, limit - elapsed)
         info = {"state": st.value, "attempt": session.attempt_no,
                 "max_attempts": self.settings.max_retries + 1, "remaining": None,
+                "session_remaining": session_remaining,
                 "progress": 0.0, "index": session.index, "count": len(session.challenges)}
         if st in (SessionState.CREATED, SessionState.REFERENCE):
             info["instruction"] = "Дивіться прямо в камеру"
@@ -216,11 +225,12 @@ class SessionManager:
         t = frame.t
         st = self.settings
         if s.state == SessionState.CREATED:
-            s.t_started = s.t_attempt = t
+            if s.t_started is None:
+                s.t_started = t
+            s.t_attempt = t
             self._enter(s, SessionState.REFERENCE, t)
         s.last_t = t
-        if t - s.t_attempt > st.session_timeout_s:
-            self._fail(s, t, "timeout")
+        if self.expire(s, t):
             return
         self._record_similarity(s, frame)
 
@@ -278,6 +288,15 @@ class SessionManager:
             else:
                 self._enter(s, SessionState.CLASSIFYING, t)
                 self.decide(s)
+
+    def expire(self, s: VerificationSession, now: float) -> bool:
+        """Сеанс разом із повторами вичерпав граничну тривалість: рішення «failed», причина timeout."""
+        if s.state.is_final or s.t_started is None or now - s.t_started < self.settings.session_timeout_s:
+            return False
+        t = s.t_started + self.settings.session_timeout_s
+        s.last_t = t
+        self._fail(s, t, "timeout")
+        return True
 
     def _not_performed(self, s: VerificationSession, t: float) -> None:
         s.attempts.append([ch.summary() for ch in s.challenges[: s.index + 1]])
