@@ -24,6 +24,29 @@ def setup_console() -> None:
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
 
+def load_env_file(path) -> list[str]:
+    """Читає змінні KEY=VALUE з файлу .env; уже задані змінні середовища не перезаписуються.
+
+    Порожні рядки й рядки з # пропускаються, лапки навколо значення знімаються.
+    Повертає імена змінних, узятих із файлу."""
+    try:
+        lines = open(path, encoding="utf-8-sig").read().splitlines()
+    except FileNotFoundError:
+        return []
+    loaded = []
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = (part.strip() for part in line.split("=", 1))
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        if key and value and key not in os.environ:
+            os.environ[key] = value
+            loaded.append(key)
+    return loaded
+
+
 def open_source(args, cfg: dict) -> tuple[cv2.VideoCapture, float | None]:
     """Відкриває вебкамеру або відеофайл; для файлу повертає його частоту кадрів."""
     if args.video:

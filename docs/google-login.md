@@ -4,14 +4,15 @@
 
 1. Відкрийте [Google Auth Platform](https://console.cloud.google.com/auth/overview) і виберіть проєкт. Заповніть налаштування Branding і Audience. Якщо конфігурація вимагає тестових користувачів, додайте адреси для перевірки входу в Audience.
 2. У розділі Clients створіть OAuth-клієнт типу **Web application**. У **Authorized redirect URIs** додайте `http://localhost:8000/api/auth/google/callback`. Якщо відкриваєте застосунок на `127.0.0.1`, зареєструйте `http://127.0.0.1:8000/api/auth/google/callback` і вкажіть саме цю адресу у змінній `GOOGLE_REDIRECT_URI`. Для сервера в мережі зареєструйте його HTTPS-адресу з тим самим шляхом.
-3. Передайте серверу `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` і `GOOGLE_REDIRECT_URI`. Зберігайте секрет лише в конфігурації сервера. Docker Compose читає змінні з `.env`. Для прямого запуску Python задайте їх у середовищі процесу. Приклад для PowerShell:
+3. Передайте серверу `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` і `GOOGLE_REDIRECT_URI`. Зберігайте секрет лише в конфігурації сервера. Найпростіше – файл `.env` у корені репозиторію (зразок – `.env.example`, файл не додається до Git). `scripts/serve.py` і Docker Compose читають його під час запуску; змінні, уже задані в середовищі процесу, мають пріоритет:
 
-   ```powershell
-   $env:GOOGLE_CLIENT_ID = '<Client ID>'
-   $env:GOOGLE_CLIENT_SECRET = Read-Host 'Google OAuth client secret' -MaskInput
-   $env:GOOGLE_REDIRECT_URI = 'http://localhost:8000/api/auth/google/callback'
-   .venv\Scripts\python.exe scripts\serve.py --classifier models/pad_logistic.json
    ```
+   GOOGLE_CLIENT_ID=<Client ID>
+   GOOGLE_CLIENT_SECRET=<Client secret>
+   GOOGLE_REDIRECT_URI=http://localhost:8000/api/auth/google/callback
+   ```
+
+   Після запуску сервер друкує рядок «вхід через Google: увімкнено» або перелік змінних, яких бракує.
 
    За зворотним проксі з TLS сервер має бачити ту саму схему й хост, що в `GOOGLE_REDIRECT_URI`
    (наприклад, uvicorn із `--proxy-headers`), інакше кнопка Google не з'явиться.

@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from pad.auth import Auth, AuthError, UserStore  # noqa: E402
-from pad.cli import setup_console  # noqa: E402
+from pad.cli import load_env_file, setup_console  # noqa: E402
 from pad.logs import setup_json_log  # noqa: E402
 from pad.runtime import build_runtime, load_config, resolve  # noqa: E402
 from pad.server import PadService, create_app, local_hosts  # noqa: E402
@@ -66,6 +66,7 @@ def build_auth(data_dir: Path) -> Auth:
 
 def main() -> int:
     setup_console()
+    from_env_file = load_env_file(ROOT / ".env")   # до argparse: значення за замовчуванням беруться з середовища
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--config", default=None, help="YAML-конфігурація (configs/pad.yaml)")
     ap.add_argument("--classifier", default=None, help="файл моделі .json або .onnx")
@@ -103,6 +104,11 @@ def main() -> int:
         print(f"УВАГА: сервер доступний з мережі ({args.host}) без TLS; біометричний відеопотік іде без шифрування")
     scheme = "https" if tls else "http"
     shown = "localhost" if args.host in ("0.0.0.0", "::") else args.host
+    if from_env_file:
+        print(f"з .env узято: {', '.join(sorted(from_env_file))}")
+    google = [n for n in ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI") if not os.environ.get(n)]
+    print("вхід через Google: " + ("увімкнено" if not google else
+                                   f"вимкнено, не задано {', '.join(google)} (docs/google-login.md)"))
     print(f"журнал: {log_path}")
     print(f"відкрийте {scheme}://{shown}:{args.port}/ у Chrome або Edge")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning",
