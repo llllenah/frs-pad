@@ -20,11 +20,6 @@ const DECISION_TEXT = {
   bona_fide: 'ОЗНАК ПІДМІНИ НЕ ВИЯВЛЕНО', attack: 'ВИЯВЛЕНО ОЗНАКИ ПІДМІНИ', failed: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО',
   cancelled: 'ПЕРЕВІРКУ ЗУПИНЕНО',
 };
-// Що робити далі після результату.
-const NEXT_STEP = {
-  attack: 'Проведіть додаткову перевірку документів',
-  failed: 'Повторіть перевірку',
-};
 const STORED_TEXT = {
   encrypted: 'зашифрований файл', plain: 'відкритий .npy (застарілий)', memory: 'лише в пам\'яті сервера',
   locked: 'зашифровано, недоступний для перевірки',
@@ -133,33 +128,28 @@ const PAD_RESULT = {
   cancelled: 'перевірку перервано',
 };
 
-// Текст події для журналу, сповіщення і вікна подробиць: заголовок, підсумок, позначка і наступна дія.
+// Текст події для журналу, сповіщення і вікна подробиць: заголовок, підсумок і позначка.
 // Невідома особа – це обличчя без збігу з базою, а не зловмисник; підміну виявляє лише перевірка.
 function incidentView(e) {
   if (e.kind === 'unknown') {
     return { title: 'Невідома особа', head: 'ЗБІГУ З БАЗОЮ НЕМАЄ', badge: 'без збігу',
       sub: e.similarity != null ? `збігу з базою не знайдено, подібність ${fmt(e.similarity)}`
-        : 'на момент події в базі не було доступних еталонів',
-      next: 'Звірте документи особи перед рішенням про допуск.' };
+        : 'на момент події в базі не було доступних еталонів' };
   }
   if (e.kind === 'known') {
-    return { title: `${e.person_id} – збіг із базою`, head: '', badge: 'збіг', sub: `подібність ${fmt(e.similarity)}`,
-      next: 'Збіг не означає дозволу на вхід.' };
+    return { title: `${e.person_id} – збіг із базою`, head: '', badge: 'збіг', sub: `подібність ${fmt(e.similarity)}` };
   }
   const who = e.person_id;
   if (e.decision === 'attack') {
     return { title: `${who} – ознаки підміни обличчя`, head: 'ВИЯВЛЕНО ОЗНАКИ ПІДМІНИ', badge: 'підміна',
-      sub: `обличчя схоже на ${who}, але перевірка виявила ознаки підміни (оцінка ${fmt(e.score)})`,
-      next: 'Не підтверджуйте особу за обличчям. Перегляньте сеанс і звірте документи.' };
+      sub: `обличчя схоже на ${who}, але перевірка виявила ознаки підміни (оцінка ${fmt(e.score)})` };
   }
   if (e.decision === 'failed') {
     return { title: `${who} – перевірку не завершено`, head: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО', badge: 'не завершено',
-      sub: `${failReasonText(e.reason)}, особу не підтверджено`,
-      next: 'Повторіть перевірку або звірте документи особи.' };
+      sub: `${failReasonText(e.reason)}, особу не підтверджено` };
   }
   return { title: `${who} – ознак підміни не виявлено`, head: 'ПЕРЕВІРКУ ПРОЙДЕНО', badge: 'пройдено',
-    sub: `дії виконано, ознак підміни немає (оцінка ${fmt(e.score)})`,
-    next: '' };
+    sub: `дії виконано, ознак підміни немає (оцінка ${fmt(e.score)})` };
 }
 
 const snapshotUrl = e => `/api/incidents/${e.id}/snapshot.jpg`;
@@ -204,7 +194,7 @@ const Popups = {
       : `<button class="btn sm" data-act="details">Деталі</button>`;
     el.innerHTML = `${thumb(e)}
       <div class="txt"><b>${esc(v.head)}</b><span>${esc(v.title)}</span>
-        <small>${esc(e.time)}, ${esc(v.sub)}</small>${v.next ? `<small class="next">${esc(v.next)}</small>` : ''}</div>
+        <small>${esc(e.time)}, ${esc(v.sub)}</small></div>
       <div class="acts">${action}<button class="btn sm" data-act="close">Закрити сповіщення</button></div>`;
     el.addEventListener('click', ev => {
       const act = ev.target.closest('[data-act]');
@@ -256,7 +246,6 @@ function openIncident(id) {
       if (e.nearest) rows.push(['Найближчий еталон без підтвердженого збігу', e.nearest]);
     }
   }
-  if (v.next) rows.push(['Що робити', v.next]);
   $('#inc-info').innerHTML = rows.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join('');
   let foot = '';
   if (e.review) foot = `<button class="btn primary" data-review-open="${esc(e.review)}">Переглянути сеанс</button>`;
@@ -1473,9 +1462,8 @@ function renderVerify() {
     score = s.decision.score;
     const l = s.decision.explanation.latency || {};
     if (cls === 'failed') {
-      next = `Причина: ${failReasonText(s.decision.explanation.reason)}. ${NEXT_STEP.failed}`;
+      next = `Причина: ${failReasonText(s.decision.explanation.reason)}`;
     } else {
-      next = NEXT_STEP[cls] || '';
       if (l.after_last_challenge_s != null) lat = `Рішення через ${fmt(l.after_last_challenge_s, 1)} с після останньої дії`;
     }
   } else if (s && s.state === 'cancelled') {
@@ -1575,13 +1563,13 @@ function renderMonitor() {
   $('#m-backend').title = st ? st.backend : App.config.monitoring.backend;
   $('#m-embedder').textContent = (App.config.embedder || '–').split(' ')[0].replace(/_/g, ' ');
 
-  // сповіщення про обличчя без збігу (не зловмисник: рішення приймає охоронець)
+  // сповіщення про обличчя без збігу (це не зловмисник, а лише відсутність збігу)
   const alert = mon && mon.alert;
   $('#m-alert').hidden = !alert;
   if (alert) {
     const sim = alert.similarity != null ? `, подібність ${fmt(alert.similarity)} < ${fmt(thr)}` : '';
     $('#m-alert-sub').textContent = mon.gallery
-      ? `${alert.count > 1 ? `Облич без збігу з базою: ${alert.count}` : 'Збігу з базою не знайдено'}${sim}. Звірте документи.`
+      ? `${alert.count > 1 ? `Облич без збігу з базою: ${alert.count}` : 'Збігу з базою не знайдено'}${sim}`
       : 'База осіб порожня: обличчя немає з чим порівняти.';
   }
 

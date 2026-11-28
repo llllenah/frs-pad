@@ -188,6 +188,7 @@ select.person-name { height: 40px; margin-left: 0; padding: 0 8px; border-color:
 .decision strong { display: block; font-size: 25px; line-height: 1.15; margin: 8px 0 10px; letter-spacing: .02em; }
 .decision .sub { font-size: 14.5px; }
 .decision .sub b { font-family: var(--mono); }
+.decision .next { font-size: 15px; font-weight: 600; margin-top: 4px; }
 .decision .bar { height: 10px; margin-top: 10px; }
 .decision .lat { font-size: 12.5px; color: #666; margin-top: 8px; }
 .decision.attack { background: #000; color: #fff; }
@@ -606,7 +607,6 @@ input[aria-invalid="true"] { border-color: var(--red); }
   background: #fff; color: #000; border: 2px solid var(--amber); border-radius: 8px; padding: 8px 15px;
   font-size: 15.5px; font-weight: 600;
 }
-.decision .next { font-size: 15px; font-weight: 600; margin-top: 4px; }
 .decision .lat { font-size: 13.5px; }
 .decision .lat:empty { display: none; }
 #view-verify .right .actions { margin-top: 0; padding-top: 0; }
@@ -718,7 +718,6 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .incidents-card .hint.small + .hint.small { margin-top: 2px; }
 .incidents-card #m-event-search { width: 100%; margin-bottom: 8px; height: 38px; border: 1px solid #d4d4d4; border-radius: 8px; padding: 0 10px; background: #fff; }
 .incidents-card .incidents { margin-top: 10px; }
-.popup .txt small.next { font-weight: 600; opacity: 1; }
 
 /* огляд охорони: помилка замість застарілих чисел */
 .load-error {
