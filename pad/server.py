@@ -108,6 +108,18 @@ CHALLENGE_LABELS = {
 
 SWAP_TOOLS = {"deep_live_cam": "Deep-Live-Cam", "deepfacelive": "DeepFaceLive", "other": "Інший"}
 
+#: Назви інструментів для списку записів і перегляду: інструменти форми та ті, що трапляються лише
+#: в імпортованих записах (у формі їх не обирають, збережені дані не змінюються).
+SWAP_TOOL_LABELS = {**SWAP_TOOLS, "inswapper_128_offline": "inswapper_128 (офлайн)"}
+
+#: Стан сеансу для веб-інтерфейсу звичайними словами (STATE_TEXT з pad/app.py – для DemoApp).
+WEB_STATE_TEXT = {
+    "created": "Підготовка…", "reference": "Підготовка…", "generating": "Підготовка…",
+    "challenge": "Виконання дії", "verifying": "Аналіз…", "features": "Аналіз…", "classifying": "Аналіз…",
+    "bona_fide": "ознак підміни не виявлено", "attack": "виявлено ознаки підміни",
+    "failed": "перевірку не завершено", "cancelled": "перевірку зупинено",
+}
+
 LIGHTING = {"normal": "Нормальне (≈300 лк)", "low": "Слабке (≈50 лк)",
             "bright": "Яскраве (≈1000 лк)", "backlight": "Контрове (світло ззаду)"}
 
@@ -323,6 +335,11 @@ def challenge_code(ch: dict) -> str:
     return short
 
 
+def session_number(i: int) -> str:
+    """Номер сеансу в бібліотеці записів: S-0001, S-0002, … (за часом запису)."""
+    return f"S-{i:04d}"
+
+
 def needs_hands(s: VerificationSession) -> bool:
     """Hands потрібен лише під час викликів з кистю (як DemoApp._needs_hands)."""
     if s.state not in (SessionState.GENERATING, SessionState.CHALLENGE):
@@ -435,6 +452,7 @@ class PadService:
             "encryption": {"algorithm": "AES-256-GCM", "key_set": self.key is not None},
             "protocol": PROTOCOL,
             "swap_tools": SWAP_TOOLS,
+            "swap_tool_labels": SWAP_TOOL_LABELS,
             "lighting": LIGHTING,
             "enroll_frames": ENROLL_FRAMES,
             "monitoring": {**self.monitor.to_dict(), "backend": self.gallery.backend},
@@ -641,6 +659,10 @@ class PadService:
                                              "і перезапустіть сервер")
                 if enrolled is None:
                     raise HTTPException(404, f"особу {claimed} не зареєстровано: спершу додайте еталон")
+                # камера і конвеєр одні на робоче місце: друга перевірка паралельно не запускається
+                busy = self._active_verify()
+                if busy is not None:
+                    raise HTTPException(409, "Перевірка вже триває – дочекайтеся результату або зупиніть її")
                 identity_threshold = self.gallery.threshold
             s = manager.start_session(claimed, req.operator_id, enrolled, identity_threshold,
                                       t_created=None if self.trust_client_time else self.clock())
@@ -660,6 +682,18 @@ class PadService:
             self._prune()
             log.info("сеанс %s (%s) для %s, еталон: %s", code, req.mode, claimed, source)
             return self.snapshot(live)
+
+    def _active_verify(self) -> LiveSession | None:
+        """Активний сеанс верифікації; сеанс, що вичерпав граничну тривалість, спершу завершується."""
+        now = None if self.trust_client_time else self.clock()
+        for live in self.sessions.values():
+            if live.mode != "verify" or live.cancelled or live.session.state.is_final:
+                continue
+            if now is not None and live.decision is None and live.manager.expire(live.session, now):
+                self._finish(live)
+                continue
+            return live
+        return None
 
     def get(self, session_id: int) -> LiveSession:
         live = self.sessions.get(session_id)
@@ -780,7 +814,7 @@ class PadService:
 
         return jsonable({
             "id": s.id, "code": live.code, "mode": live.mode, "origin": live.origin, "state": state,
-            "state_text": STATE_TEXT.get(state, "перервано" if state == "cancelled" else state),
+            "state_text": WEB_STATE_TEXT.get(state) or STATE_TEXT.get(state, state),
             "claimed_person_id": s.claimed_person_id, "enrolled": live.enrolled_source,
             "status": status, "challenge_duration_s": cur.duration_s if cur is not None else st.duration_s,
             "challenges": challenges, "measure": measure,
@@ -793,7 +827,8 @@ class PadService:
             "spans": spans,
             "settings": {"threshold": st.threshold, "before_s": st.before_s, "after_s": st.after_s,
                          "min_coverage": st.min_coverage, "min_yaw_deg": st.min_yaw_deg,
-                         "min_shift": st.min_shift},
+                         "min_shift": st.min_shift, "hold_s": st.hold_s,
+                         "challenge_count": st.challenge_count, "session_timeout_s": st.session_timeout_s},
             "decision": decision,
             "record_name": live.record_name,
         })
@@ -1133,8 +1168,10 @@ class PadService:
         if self.key is None:
             raise HTTPException(409, "записи зашифровано: задайте PAD_DATASET_KEY і перезапустіть сервер")
         rows = []
+        # S-NNNN – порядковий номер сеансу за часом запису (теки впорядковано за міткою часу в імені),
+        # тому новий запис номерів наявних не змінює
         for i, ref in enumerate(self._sessions(), start=1):
-            row = {"name": ref.uid, "id": f"S-{i:04d}", "participant": ref.uid.split("_")[0],
+            row = {"name": ref.uid, "id": session_number(i), "participant": ref.uid.split("_")[0],
                    "layout": ref.layout, "recording": ref.recording.name, "reviewable": False}
             enc = ref.annotation
             if not enc.exists():
@@ -1253,7 +1290,10 @@ class PadService:
         mem = self._memory_review(uid)
         if mem is not None:
             return jsonable(mem[0])
-        return jsonable(self._prepared(uid).meta)
+        meta = self._prepared(uid).meta
+        # той самий номер S-NNNN, що й у списку записів: зв'язок рядка списку з теками запису
+        number = next((session_number(i) for i, r in enumerate(self._sessions(), start=1) if r.uid == uid), None)
+        return jsonable({**meta, "id": number})
 
     def review_frame(self, uid: str, index: int) -> bytes:
         with self.lock:

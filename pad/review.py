@@ -56,10 +56,13 @@ CHALLENGE_SHORT = {
     "hand_swipe": "рука перед обличчям",
 }
 
+#: Причини незавершеної перевірки; {limit} – гранична тривалість сеансу з налаштувань запису, с.
 FAILURE_TEXT = {
-    "timeout": "перевищено тривалість сеансу",
-    "no_face": "обличчя не виявлено під час фіксації еталона",
-    "not_performed": "виклики не виконано",
+    "timeout": "вичерпано час перевірки ({limit} с)",
+    "no_face": "обличчя не виявлено на початку перевірки",
+    "not_performed": "дії не виконано",
+    "insufficient_data": "недостатньо даних для рішення",
+    "identity_mismatch": "обличчя не відповідає заявленій особі",
     "error": "збій модуля",
 }
 
@@ -347,7 +350,9 @@ def build_meta(record: dict, frame_times: list[float], *, uid: str, layout: str,
                 "is_attack": dec.get("is_attack"), "source": "session",
                 "model_version": expl.get("model_version"), "note": "", "reason": expl.get("reason")}
     if decision["decision"] == "failed":
-        decision["note"] = "не пройдено: " + FAILURE_TEXT.get(expl.get("reason"), "сеанс не завершено")
+        limit = f"{st.get('session_timeout_s', 20.0):g}".replace(".", ",")
+        reason = FAILURE_TEXT.get(expl.get("reason"), "перевірку перервано").format(limit=limit)
+        decision["note"] = "перевірку не завершено: " + reason
     if offline:
         decision.update(decision="offline", source="none", score=None,
                         note="оцінка не обчислювалася під час запису")

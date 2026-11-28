@@ -15,8 +15,15 @@ const upperFirst = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 const FINAL = new Set(['bona_fide', 'attack', 'failed', 'cancelled']);
 const isActive = s => s && !FINAL.has(s.state);
+// Результат перевірки для охоронця: без обіцянки стовідсоткової справжності.
 const DECISION_TEXT = {
-  bona_fide: 'СПРАВЖНЄ ПОДАННЯ', attack: 'АТАКА ПІДМІНИ ОБЛИЧЧЯ', failed: 'НЕ ПРОЙДЕНО', cancelled: 'СЕАНС ПЕРЕРВАНО',
+  bona_fide: 'ОЗНАК ПІДМІНИ НЕ ВИЯВЛЕНО', attack: 'ВИЯВЛЕНО ОЗНАКИ ПІДМІНИ', failed: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО',
+  cancelled: 'ПЕРЕВІРКУ ЗУПИНЕНО',
+};
+// Що робити далі після результату.
+const NEXT_STEP = {
+  attack: 'Проведіть додаткову перевірку документів',
+  failed: 'Повторіть перевірку',
 };
 const STORED_TEXT = {
   encrypted: 'зашифрований файл', plain: 'відкритий .npy (застарілий)', memory: 'лише в пам\'яті сервера',
@@ -38,10 +45,18 @@ const SIDE_TEXT = { left: 'ліва', right: 'права', center: 'центр' 
 const LIGHT_SHORT = { normal: 'норм.', low: 'слабке', bright: 'яскраве', backlight: 'контрове' };
 // Рамки моніторингу: відома особа – зелена, невідома – червона (єдині кольорові елементи інтерфейсу).
 const KNOWN_COLOR = '#16a34a', UNKNOWN_COLOR = '#dc2626';
+// Причини незавершеної перевірки (коди reason із сервера); ліміт часу – з налаштувань сервера.
 const FAIL_REASON = {
-  timeout: 'вичерпано час сеансу', no_face: 'обличчя не виявлено', not_performed: 'виклики не виконано',
+  get timeout() {
+    const limit = App.config && App.config.settings.session_timeout_s;
+    return limit ? `вичерпано час перевірки (${fmt(limit, limit % 1 ? 1 : 0)} с)` : 'вичерпано час перевірки';
+  },
+  no_face: 'обличчя не виявлено', not_performed: 'дії не виконано',
+  insufficient_data: 'недостатньо даних для рішення – повторіть перевірку',
   error: 'збій модуля', identity_mismatch: 'обличчя не відповідає заявленій особі',
 };
+// Причина звичайними словами; невідомий або порожній код – загальне формулювання.
+const failReasonText = r => FAIL_REASON[r] || 'перевірку не завершено';
 const LEVEL_TEXT = { alarm: 'тривога', warn: 'не пройдено', ok: 'підтверджено', info: 'у базі' };
 
 const App = {
@@ -656,16 +671,19 @@ function onMessage(m) {
 
 // ----- сеанси -----
 
-function setSession(s) {
+// fresh – стан прийшов разом із кадром (WebSocket); false – з опитування сервера.
+function setSession(s, fresh = true) {
   const prev = App.session;
   App.session = s;
+  if (fresh) App.sessionFrameAt = performance.now();
   if (prev && prev.id === s.id && !FINAL.has(prev.state) && FINAL.has(s.state)) sessionFinished(s);
+  watchSession();
 }
 
 function sessionFinished(s) {
   if (s.mode === 'record') {
-    if (s.state === 'cancelled') toast('Запис перервано: зашифровано лише відео, анотацію не створено', 'err');
-    else toast(`Запис збережено (AES-256-GCM): ${s.record_name}`);
+    if (s.state === 'cancelled') toast('Запис перервано: збережено лише відео, без розмітки дій', 'err');
+    else toast(`Запис збережено зашифрованим: ${s.record_name}`);
     refreshRecordings();
   } else if (s.decision) {
     // результат перевірки потрапляє в журнал інцидентів, звідти ж – сповіщення зі звуком
@@ -673,9 +691,42 @@ function sessionFinished(s) {
   }
 }
 
+// Поки сеанс активний, стан щосекунди запитується в сервера, якщо кадри не надходять:
+// GET /api/sessions/{id} завершує сеанс за граничною тривалістю, тож перевірка не зависає.
+const SESSION_POLL_MS = 1000, STALL_MS = 3000;
+function watchSession() {
+  const on = isActive(App.session);
+  if (on && !App.sessionPoll) App.sessionPoll = setInterval(pollSession, SESSION_POLL_MS);
+  else if (!on && App.sessionPoll) { clearInterval(App.sessionPoll); App.sessionPoll = null; }
+}
+
+async function pollSession() {
+  const s = App.session;
+  if (!isActive(s)) { watchSession(); return; }
+  if (App.sessionPolling || performance.now() - (App.sessionFrameAt || 0) < SESSION_POLL_MS - 100) return;
+  App.sessionPolling = true;
+  const at = App.sessionFrameAt;
+  try {
+    const fresh = await api(`/api/sessions/${s.id}`);
+    // кадр, що прийшов під час запиту, новіший за відповідь опитування
+    if (App.session && App.session.id === fresh.id && App.sessionFrameAt === at) setSession(fresh, false);
+  } catch (e) {
+    if (e.status === 404 && App.session && App.session.id === s.id) {
+      App.session = null;
+      watchSession();
+    }
+  } finally {
+    App.sessionPolling = false;
+  }
+  render();
+}
+
+// Кадри не надходять довше STALL_MS під час активного сеансу.
+const sessionStalled = s => isActive(s) && performance.now() - (App.sessionFrameAt || 0) > STALL_MS;
+
 async function refreshSession() {
   if (!App.session) return;
-  try { setSession(await api(`/api/sessions/${App.session.id}`)); } catch (_) { /* сеанс уже видалено */ }
+  try { setSession(await api(`/api/sessions/${App.session.id}`), false); } catch (_) { /* сеанс уже видалено */ }
   render();
 }
 
@@ -687,7 +738,7 @@ async function startSession(body) {
   render();
   try {
     const s = await api('/api/sessions', { json: body });
-    App.session = s;
+    setSession(s);
     App.enroll = null;
     Stream.send({ cmd: 'attach', session_id: s.id });
   } catch (e) {
@@ -700,7 +751,7 @@ async function startSession(body) {
 
 async function cancelSession() {
   if (!isActive(App.session)) return;
-  try { setSession(await api(`/api/sessions/${App.session.id}/cancel`, { method: 'POST' })); } catch (e) { toast(e.message, 'err'); }
+  try { setSession(await api(`/api/sessions/${App.session.id}/cancel`, { method: 'POST' }), false); } catch (e) { toast(e.message, 'err'); }
   render();
 }
 
@@ -712,7 +763,7 @@ function startVerify() {
 
 function checkPerson(pid, from) {
   if (App.sessionStarting || isActive(App.session) || App.enroll) {
-    toast('Спершу дочекайтеся завершення поточного сеансу або реєстрації', 'err');
+    toast('Спершу дочекайтеся завершення поточної перевірки або реєстрації', 'err');
     return;
   }
   if (App.session?.mode === 'verify') App.session = null;
@@ -733,18 +784,20 @@ function renderPersonInfo() {
   const id = $('#v-person').value.trim();
   const p = selectedPerson();
   const text = App.personsError || (!App.persons ? 'Завантаження бази осіб…'
-    : p ? `Еталон: ${STORED_TEXT[p.stored] || p.stored}`
-      : id ? 'Еталон за цим псевдонімом відсутній' : 'Виберіть псевдонім із бази осіб');
+    : p ? (p.stored === 'locked' ? 'Еталон недоступний' : '')
+      : id ? 'Цієї особи немає в базі' : 'Виберіть особу з бази осіб');
   $('#v-person-info').textContent = text;
+  $('#v-person-info').hidden = !text;
+  $('#v-stored').textContent = p ? STORED_TEXT[p.stored] || p.stored : '–';
 }
 
 function verifyProblem() {
-  if (App.sessionStarting) return 'Починається сеанс…';
-  if (isActive(App.session)) return 'Спершу завершіть поточний сеанс.';
+  if (App.sessionStarting) return 'Перевірка починається…';
+  if (isActive(App.session)) return 'Спершу зупиніть поточну перевірку.';
   if (App.enroll) return 'Дочекайтеся завершення реєстрації еталона.';
   if (App.personsError || !App.persons) return 'Дочекайтеся завантаження бази осіб або відкрийте її, щоб повторити.';
   const p = selectedPerson();
-  if (!p) return 'Виберіть зареєстровану особу.';
+  if (!p) return 'Виберіть особу з бази осіб.';
   if (p.stored === 'locked') return 'Еталон недоступний. Зверніться до адміністратора.';
   if (!Stream.open) return 'Відновлюється з’єднання із сервером.';
   if (!Cam.active) return 'Увімкніть камеру або виберіть відеофайл.';
@@ -978,27 +1031,29 @@ function instructionView(s) {
   }
   if (!s) {
     return Cam.active
-      ? { title: 'Сеанс не розпочато', sub: 'Вкажіть заявлену особу і натисніть «Почати сеанс»', progress: 0 }
+      ? { title: 'Готово до перевірки', sub: 'Виберіть особу з бази і натисніть «Почати перевірку»', progress: 0 }
       : { title: 'Камеру не ввімкнено', sub: 'Увімкніть вебкамеру або виберіть відеофайл', progress: 0 };
   }
   const st = s.status;
   if (s.state === 'challenge') {
     const cur = s.challenges[st.index];
     const kind = cur.type.startsWith('cover_') ? 'cover' : cur.type;
-    return { title: `Виклик ${st.index + 1} з ${st.count}: ${lowerFirst(st.instruction)}`, sub: SUBTEXT[kind],
+    return { title: `Дія ${st.index + 1} з ${st.count}: ${lowerFirst(st.instruction)}`, sub: SUBTEXT[kind],
       progress: st.progress, remaining: st.remaining, duration: s.challenge_duration_s };
   }
-  if (s.state === 'features') {
-    return { title: st.instruction, sub: `Збір вікна «після» (${fmt(s.settings.after_s, 1)} с) і обчислення ознак`, progress: 1 };
+  if (s.state === 'features' || s.state === 'verifying' || s.state === 'classifying') {
+    return { title: st.instruction || 'Дивіться прямо в камеру', sub: 'Аналіз…', progress: 1 };
   }
-  if (s.state === 'reference' || s.state === 'created') {
-    return { title: st.instruction, sub: 'Фіксація еталона сеансу за кадрами з упевненою детекцією', progress: 0 };
+  if (s.state === 'reference' || s.state === 'created' || s.state === 'generating') {
+    return { title: st.instruction, sub: 'Підготовка…', progress: 0 };
   }
-  if (s.state === 'generating') return { title: st.instruction, sub: 'Генерування випадкових викликів', progress: 0 };
-  if (s.state === 'cancelled') return { title: 'Сеанс перервано', sub: 'Натисніть «Повторити», щоб почати новий сеанс', progress: 0 };
-  return { title: st.instruction, sub: 'Сеанс завершено. «Повторити» – новий сеанс з новими викликами', progress: 1 };
+  if (s.state === 'cancelled') {
+    return { title: 'Перевірку зупинено', sub: 'Натисніть «Почати перевірку», щоб почати знову', progress: 0 };
+  }
+  return { title: st.instruction, sub: 'Перевірку завершено. «Повторити» – нова перевірка з новими діями', progress: 1 };
 }
 
+// Вимірювання поточної дії (частка перекриття, кут повороту) – для блоку «Технічні відомості».
 function measureText(s) {
   const m = s && s.measure;
   if (!m || s.state !== 'challenge') return null;
@@ -1016,13 +1071,29 @@ function measureText(s) {
   return `Кисть ${m.offset > 0 ? 'ліворуч' : 'праворуч'} від середньої лінії: <b>${fmt(Math.abs(m.offset))}</b> ширини обличчя`;
 }
 
+// Чи встигне повторна спроба: вікно «до», а для кожної дії – реакція (≈1 с), утримання і вікно «після».
+function retryText(s) {
+  const st = s.status, set = s.settings;
+  const left = st.session_remaining;
+  const head = `Спроба ${st.attempt} з ${st.max_attempts}`;
+  if (left == null) return { text: `${head}: попередній набір не виконано`, late: false };
+  const count = s.challenges.length || set.challenge_count || 3;
+  const need = (set.before_s || 0) + count * (1 + (set.hold_s || 0) + (set.after_s || 0));
+  const secs = Math.max(0, Math.ceil(left));
+  return left < need
+    ? { text: `${head}. Залишилось ${secs} с – повторна спроба може не встигнути`, late: true }
+    : { text: `${head}: попередній набір не виконано · залишилось ${secs} с`, late: false };
+}
+
 function renderVerify() {
   const last = App.session;
-  const s = last?.mode === 'verify' && last.claimed_person_id === $('#v-person').value.trim() ? last : null;
+  // результат завершеної перевірки лишається на екрані, доки не почнеться нова
+  const s = last?.mode === 'verify' ? last : null;
   const f = App.frame;
+  const active = isActive(s);
   drawFrame($('#v-canvas'), f, boxLabel(s));
 
-  // відео: інструкція, таймер, індикатор, вимірювання
+  // відео: інструкція, таймер, індикатор
   const iv = instructionView(s);
   $('#v-instr-title').textContent = iv.title;
   $('#v-instr-sub').textContent = iv.sub || '';
@@ -1034,92 +1105,103 @@ function renderVerify() {
     const c = 2 * Math.PI * 34;
     $('#v-ring').style.strokeDashoffset = String(c * (1 - iv.remaining / (iv.duration || 5)));
   }
+  $('#v-stall').hidden = !sessionStalled(s);
   const chip = measureText(s);
   $('#v-chip').hidden = !chip;
   if (chip) $('#v-chip').innerHTML = chip;
   const fps = Stream.fps();
-  $('#v-fps').textContent = f ? `FPS ${fmt(fps, 1)} · ${Math.round(f.timings.total_ms + (f.pad_ms ? f.pad_ms - f.timings.landmarks_ms : 0))} мс` : 'FPS – · – мс';
+  $('#v-fps').textContent = f ? `${fmt(fps, 1)} · ${Math.round(f.timings.total_ms + (f.pad_ms ? f.pad_ms - f.timings.landmarks_ms : 0))} мс` : '–';
 
   // ліва колонка
   $('#v-code').textContent = s ? s.code : '–';
+  $('#v-state').textContent = s ? s.state_text : (App.enroll ? 'реєстрація еталона…' : '–');
   const back = $('#v-back');
   back.hidden = !App.verifyFrom;
   back.href = App.verifyFrom === 'monitor' ? '#/monitor' : '#/persons';
   back.textContent = App.verifyFrom === 'monitor' ? '← До моніторингу' : '← До бази осіб';
-  $('#v-state').textContent = s ? `стан: ${s.state_text}` : (App.enroll ? 'реєстрація еталона…' : 'сеанс не розпочато');
-  const sessionRemaining = s?.status.session_remaining;
-  $('#v-session-time').textContent = sessionRemaining == null ? '' : `Час до кінця сеансу: ${Math.ceil(sessionRemaining)} с`;
+  const sessionRemaining = active ? s.status.session_remaining : null;
+  $('#v-session-time').textContent = sessionRemaining == null ? '' : `Час до кінця перевірки: ${Math.ceil(sessionRemaining)} с`;
   const list = $('#v-challenges');
+  const showList = !!s && (active || s.challenges.length > 0);
+  list.hidden = !showList;
+  $('#v-challenges-cap').hidden = !showList;
   if (s && s.challenges.length) {
     list.innerHTML = s.challenges.map((c, i) => {
       const ico = c.state === 'done' ? '✓' : c.state === 'failed' ? '×' : i + 1;
-      const sc = c.score != null ? `<span class="sc">${fmt(c.score)}</span>` : '';
-      return `<li class="${c.state}"><span class="ico">${ico}</span><span>${esc(c.instruction)}</span>${sc}</li>`;
+      return `<li class="${c.state}"><span class="ico">${ico}</span><span>${esc(c.instruction)}</span></li>`;
     }).join('');
-  } else {
-    list.innerHTML = `<li class="empty">${s && isActive(s) ? 'фіксація еталона…' : 'з\'являться після фіксації еталона'}</li>`;
+  } else if (showList) {
+    list.innerHTML = '<li class="empty">Підготовка…</li>';
   }
   const att = $('#v-attempt');
-  att.hidden = !(s && s.status.attempt > 1);
-  if (s) att.textContent = `спроба ${s.status.attempt} з ${s.status.max_attempts}: попередній набір не виконано`;
+  att.hidden = !(active && s.status.attempt > 1);
+  if (!att.hidden) {
+    const r = retryText(s);
+    att.textContent = r.text;
+    att.classList.toggle('warn', r.late);
+  }
   const c = f ? f.check : null;
   $('#c-face').textContent = c && c.face_points ? `${c.face_points} т.` : '–';
   $('#c-hand').textContent = c && c.hand_points ? (c.hands > 1 ? `${c.hands} кисті × ${c.hand_points} т.` : `${c.hand_points} т.`) : '–';
   $('#c-pose').textContent = c && c.yaw != null ? `${Math.round(c.yaw)}° / ${Math.round(c.pitch)}°` : '–';
   $('#c-det').textContent = c ? (c.embedding ? fmt(c.det_score) : 'немає') : '–';
 
-  // графік
-  drawChart($('#v-chart'), s);
+  // графік згорнуто в «Технічні відомості»: закритий блок не малюється
+  if ($('#v-chart-tech').open) drawChart($('#v-chart'), s);
 
-  // рішення
+  // результат
   const d = $('#v-decision');
   const thr = s ? s.settings.threshold : (App.config ? App.config.settings.threshold : null);
-  let cls = 'idle', caption = 'Рішення формується після останнього виклику', title = 'ОЧІКУВАННЯ СЕАНСУ', score = null, lat = '';
+  let cls = 'idle', caption = 'Результат з\'явиться після останньої дії', title = 'ОЧІКУВАННЯ ПЕРЕВІРКИ';
+  let score = null, lat = '', next = '';
   if (s && s.decision) {
     cls = s.decision.decision;
-    caption = `Рішення сеансу ${s.code}`;
+    caption = `Результат перевірки ${s.claimed_person_id}`;
     title = DECISION_TEXT[cls];
     score = s.decision.score;
     const l = s.decision.explanation.latency || {};
-    if (cls === 'failed') lat = s.status.instruction;
-    else lat = `обчислення ${fmt(l.decision_compute_ms, 2)} мс · через ${fmt(l.after_last_challenge_s, 2)} с після виклику`;
+    if (cls === 'failed') {
+      next = `Причина: ${failReasonText(s.decision.explanation.reason)}. ${NEXT_STEP.failed}`;
+    } else {
+      next = NEXT_STEP[cls] || '';
+      if (l.after_last_challenge_s != null) lat = `Рішення через ${fmt(l.after_last_challenge_s, 1)} с після останньої дії`;
+    }
   } else if (s && s.state === 'cancelled') {
-    cls = 'cancelled'; caption = `Сеанс ${s.code}`; title = DECISION_TEXT.cancelled;
+    cls = 'cancelled'; caption = `Перевірка ${s.claimed_person_id}`; title = DECISION_TEXT.cancelled;
   } else if (s && s.preliminary) {
     const p = s.preliminary;
     cls = p.score >= thr ? 'attack' : 'pending';
-    caption = `Попередня оцінка (після ${p.n} з ${p.count} викликів)`;
-    title = p.score >= thr ? 'ПІДОЗРА НА АТАКУ' : 'ОЗНАК АТАКИ НЕМАЄ';
+    caption = `Після ${p.n} з ${p.count} дій`;
+    title = p.score >= thr ? 'ПОПЕРЕДНЬО: ОЗНАКИ ПІДМІНИ' : 'ПОПЕРЕДНЬО: ОЗНАК ПІДМІНИ НЕМАЄ';
     score = p.score;
-  } else if (s && isActive(s)) {
-    cls = 'idle'; caption = 'Сеанс триває'; title = 'ЗБІР ДАНИХ';
+  } else if (active) {
+    cls = 'idle'; caption = 'Виконуйте дії, показані на екрані'; title = 'ПЕРЕВІРКА ТРИВАЄ';
   }
   d.className = `decision ${cls}`;
   $('#d-caption').textContent = caption;
   $('#d-title').textContent = title;
+  $('#d-next').hidden = !next;
+  $('#d-next').textContent = next;
+  $('#d-lat').textContent = lat;
   $('#d-score').textContent = fmt(score);
   $('#d-threshold').textContent = fmt(thr);
   $('#d-bar').style.width = `${Math.round((score || 0) * 100)}%`;
-  $('#d-lat').textContent = lat;
 
-  // ознаки
+  // технічні відомості: ознаки і швидкодія
   const feats = s && s.features;
   $('#v-features').innerHTML = MAIN_FEATURES.map(([k, name, dig, unit = '']) =>
     `<dt>${name}</dt><dd>${feats ? fmt(feats[k], dig) + unit : '–'}</dd>`).join('');
   $('#v-features-src').textContent = feats ? `виклик: ${lowerFirst(s.features_challenge)}` : 'ознаки обчислюються після кожного виконаного виклику';
   $('#v-allfeat').innerHTML = feats ? Object.entries(feats).map(([k, v]) => `<tr><td>${k}</td><td>${fmt(v, 3)}</td></tr>`).join('') : '';
-
-  // швидкодія
   $('#p-det').textContent = f ? `${fmt(f.timings.detect_ms, 0)} / ${fmt(f.timings.embed_ms, 0)} мс` : '–';
   $('#p-pad').textContent = f && f.pad_ms != null ? `${fmt(f.pad_ms, 1)} мс/кадр` : (f ? `${fmt(f.timings.landmarks_ms, 0)} мс (точки)` : '–');
   const l = s && s.decision && s.decision.explanation.latency;
   $('#p-lat').textContent = l && l.decision_compute_ms != null ? `${fmt(l.decision_compute_ms, 2)} мс` : '–';
 
   // кнопки
-  const active = isActive(s);
   const problem = active ? '' : verifyProblem();
   const main = $('#v-main');
-  main.textContent = active ? 'Завершити' : 'Почати сеанс';
+  main.textContent = active ? 'Зупинити перевірку' : 'Почати перевірку';
   main.disabled = !!problem;
   const hint = $('#v-start-hint');
   if (hint.textContent !== problem) hint.textContent = problem;
@@ -1219,14 +1301,27 @@ function recordParams() {
 }
 
 function recordProblem(p) {
-  if (!App.config.encryption.key_set) return 'Ключ PAD_DATASET_KEY не задано: записи зберігаються лише зашифрованими, запис недоступний.';
-  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(p.participant)) return 'Вкажіть псевдонім учасника (латиницею, наприклад P01), без імені та прізвища.';
+  if (!App.config.encryption.key_set) return 'Ключ шифрування не задано – запис неможливий.';
+  if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(p.participant)) return 'Вкажіть ідентифікатор учасника латиницею (наприклад, P01), без імені та прізвища.';
   if (!p.consent) return 'Без позначки про письмову згоду учасника запис заборонено.';
   if (p.presentation_type === 'attack' && !p.swap_tool) return 'Для атаки виберіть інструмент підміни.';
   if (p.scenario.challenge_types.length < 4) return 'Позначте не менше 4 типів викликів (вимога ТЗ).';
   if (!Cam.active) return 'Увімкніть камеру або виберіть джерело відео.';
   if (!Stream.open) return 'Немає з\'єднання з сервером.';
   return null;
+}
+
+// Вкладки сторінки записів: «Новий запис» (форма і перегляд камери) і «Бібліотека записів».
+function setRecordTab(tab) {
+  App.recordTab = tab;
+  $('#r-new').hidden = tab !== 'new';
+  $('#r-lib').hidden = tab !== 'lib';
+  $$('[data-r-tab]').forEach(b => {
+    const on = b.dataset.rTab === tab;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-selected', String(on));
+  });
+  render();
 }
 
 function renderRecord() {
@@ -1242,6 +1337,7 @@ function renderRecord() {
   btn.textContent = recording ? '■ Зупинити запис' : '● Почати запис';
   btn.classList.toggle('rec', recording);
   btn.disabled = !recording && (!!problem || isActive(App.session));
+  btn.hidden = !recording && App.recordTab === 'lib';
   const hint = $('#r-hint');
   const claimed = p.presentation_type === 'attack' && p.target_face ? p.target_face : p.participant;
   hint.className = `hint ${problem && !recording ? 'warn' : ''}`;
@@ -1272,11 +1368,40 @@ function conditionText(r) {
   return esc(`${LIGHT_SHORT[r.lighting] || r.lighting || '–'} · ${res}`);
 }
 
+// Ручна перевірка запису дослідником (не мітка класу); автоматично не проставляється.
 function statusCell(r) {
-  if (r.status === 'reviewed') return `<button class="status" data-review="${esc(r.name)}" data-to="0" title="Зняти позначку">Розмічено</button>`;
-  if (r.status === 'pending') return `<button class="status pending" data-review="${esc(r.name)}" data-to="1" title="Позначити як перевірений і розмічений">Очікує перевірки</button>`;
-  const text = { failed: 'Не пройдено', incomplete: 'Перервано', locked: 'Інший ключ' }[r.status] || r.status;
+  if (r.status === 'reviewed') {
+    return `<button class="status" data-review="${esc(r.name)}" data-to="0" title="Зняти позначку ручної перевірки">Перевірено вручну</button>`;
+  }
+  if (r.status === 'pending') {
+    return `<button class="status pending" data-review="${esc(r.name)}" data-to="1"
+      title="Позначити, що дослідник переглянув запис і перевірив виклики (це не мітка класу)">Не перевірено</button>`;
+  }
+  const text = { failed: 'Не завершено', incomplete: 'Перервано', locked: 'Інший ключ' }[r.status] || r.status;
   return `<span class="status static">${text}</span>`;
+}
+
+// Назва інструменту підміни для показу (зокрема інструментів, яких немає у формі).
+const toolLabel = tool => (App.config.swap_tool_labels || App.config.swap_tools)[tool] || tool;
+
+// Повні назви скорочень викликів: ЛП, ПП, Р, ПГ-Л, ПГ-П, ПР.
+function challengeNames() {
+  const names = {};
+  for (const t of App.config.challenge_types) {
+    names[t.short] = t.label;
+    if (t.id === 'turn_head') {
+      names[`${t.short}-Л`] = 'Поворот голови ліворуч';
+      names[`${t.short}-П`] = 'Поворот голови праворуч';
+    }
+  }
+  return names;
+}
+
+function renderLegend() {
+  const parts = App.config.challenge_types.map(t => (t.id === 'turn_head'
+    ? `${t.short}-Л / ${t.short}-П – поворот голови ліворуч / праворуч`
+    : `${t.short} – ${lowerFirst(t.label)}`));
+  $('#r-legend').textContent = `Виклики: ${parts.join(' · ')}. S-NNNN – номер сеансу в бібліотеці за часом запису.`;
 }
 
 async function refreshRecordings() {
@@ -1286,36 +1411,77 @@ async function refreshRecordings() {
   } catch (e) {
     App.recordings = null;
     body.innerHTML = `<tr class="empty"><td colspan="10">${esc(e.message)}</td></tr>`;
+    $('#r-f-count').textContent = '';
     return;
   }
   const { rows, summary } = App.recordings;
-  const tools = App.config.swap_tools;
-  // перерваний сеанс (лише відео без анотації) переглянути не можна – кнопки для нього немає
-  const viewCell = r => (r.reviewable ? `<td><button class="btn sm" data-open-review="${esc(r.name)}"
-    title="Відео сеансу з графіком подібності і викликами">Переглянути</button></td>` : '<td></td>');
-  body.innerHTML = rows.length ? rows.map(r => {
-    if (!r.presentation_type) {
-      return `<tr><td class="mono">${r.id}</td><td>${esc(r.participant)}</td><td colspan="6" class="muted">${esc(r.name)}</td><td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
-    }
-    const attack = r.presentation_type === 'attack';
-    const sess = r.layout === 'imported' && r.session_index ? ` <span class="muted">· с${r.session_index}</span>` : '';
-    return `<tr title="${esc(r.name)}${r.score != null ? ' · оцінка ' + fmt(r.score) : ''}">
-      <td class="mono">${r.id}</td><td>${esc(r.participant)}${sess}</td>
-      <td><span class="badge ${attack ? 'attack' : ''}">${attack ? 'Атака' : 'Справжнє'}</span></td>
-      <td>${attack ? esc(tools[r.swap_tool] || r.swap_tool) : '–'}</td>
-      <td>${esc(r.target_face) || '–'}</td>
-      <td>${r.challenges.map(esc).join(' · ') || '–'}</td>
-      <td>${conditionText(r)}</td>
-      <td class="mono">${r.duration_s != null ? fmt(r.duration_s, 1) + ' с' : '–'}</td>
-      <td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
-  }).join('') : '<tr class="empty"><td colspan="10">Записів ще немає</td></tr>';
+  // учасники для фільтра: зі списку записів, вибір зберігається
+  const sel = $('#r-f-participant');
+  const keep = sel.value;
+  const people = [...new Set(rows.map(r => r.participant).filter(Boolean))].sort();
+  sel.innerHTML = '<option value="">усі</option>' + people.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('');
+  sel.value = people.includes(keep) ? keep : '';
+  renderRecordingRows();
+  renderLegend();
   $('#s-participants').textContent = summary.participants;
   $('#s-sessions').textContent = summary.sessions;
   $('#s-bona').textContent = summary.bona_fide;
   $('#s-attack').textContent = summary.attack;
   $('#s-tools').textContent = summary.tools;
   $('#s-targets').textContent = summary.targets;
-  $('#s-reviewed').textContent = summary.reviewed;
+  $('#s-reviewed').textContent = `${summary.reviewed} з ${summary.sessions}`;
+}
+
+// Фільтри бібліотеки записів (на боці браузера): учасник, тип, ручна перевірка, пошук.
+function recordingFilter() {
+  const who = $('#r-f-participant').value, type = $('#r-f-type').value, status = $('#r-f-status').value;
+  const q = $('#r-f-search').value.trim().toLowerCase();
+  return r => (!who || r.participant === who)
+    && (!type || r.presentation_type === type)
+    && (!status || r.status === status)
+    && (!q || [r.id, r.name, r.recording, r.participant, r.target_face, r.claimed_identity,
+      r.swap_tool, r.swap_tool ? toolLabel(r.swap_tool) : ''].some(v => v && String(v).toLowerCase().includes(q)));
+}
+
+function renderRecordingRows() {
+  const body = $('#r-table tbody');
+  if (!App.recordings) return;
+  const all = App.recordings.rows;
+  const rows = all.filter(recordingFilter());
+  const names = challengeNames();
+  // перерваний сеанс (лише відео без анотації) переглянути не можна – кнопки для нього немає
+  const viewCell = r => (r.reviewable ? `<td><button class="btn sm" data-open-review="${esc(r.name)}"
+    title="Відео сеансу з графіком подібності і викликами">Переглянути</button></td>` : '<td></td>');
+  // зв'язок ідентифікаторів: S-NNNN у списку, учасник і № сеансу, ім'я теки запису
+  const link = r => `${r.id} – номер сеансу в бібліотеці (за часом запису) · файл ${r.name}`;
+  body.innerHTML = rows.length ? rows.map(r => {
+    if (!r.presentation_type) {
+      return `<tr><td class="mono" title="${esc(link(r))}">${r.id}</td><td>${esc(r.participant)}</td><td colspan="6" class="muted">${esc(r.name)}</td><td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
+    }
+    const attack = r.presentation_type === 'attack';
+    const sess = r.layout === 'imported' && r.session_index
+      ? ` <span class="muted" title="сеанс ${esc(r.session_index)} у записі ${esc(r.recording)}">· с${esc(r.session_index)}</span>` : '';
+    const codes = r.challenges.map(c => `<abbr title="${esc(names[c] || c)}">${esc(c)}</abbr>`).join(' · ');
+    return `<tr title="${esc(link(r))}${r.score != null ? ' · оцінка ' + fmt(r.score) : ''}">
+      <td class="mono">${r.id}</td><td>${esc(r.participant)}${sess}</td>
+      <td><span class="badge ${attack ? 'attack' : ''}">${attack ? 'Атака' : 'Справжнє'}</span></td>
+      <td>${attack ? esc(toolLabel(r.swap_tool)) : '–'}</td>
+      <td>${esc(r.target_face) || '–'}</td>
+      <td>${codes || '–'}</td>
+      <td>${conditionText(r)}</td>
+      <td class="mono">${r.duration_s != null ? fmt(r.duration_s, 1) + ' с' : '–'}</td>
+      <td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
+  }).join('') : `<tr class="empty"><td colspan="10">${all.length ? 'Немає записів за цими умовами' : 'Записів ще немає'}</td></tr>`;
+  $('#r-f-count').textContent = all.length ? `Показано ${rows.length} з ${all.length}` : '';
+  const example = type => all.find(r => r.reviewable && r.presentation_type === type);
+  $('#r-ex-bona').disabled = !example('bona_fide');
+  $('#r-ex-attack').disabled = !example('attack');
+}
+
+// Швидкий доступ для демонстрації: перший сеанс потрібного типу зі списку.
+function openExample(type) {
+  const r = App.recordings && App.recordings.rows.find(x => x.reviewable && x.presentation_type === type);
+  if (r) location.hash = `#/review/${encodeURIComponent(r.name)}`;
 }
 
 async function review(name, reviewed) {
@@ -1333,17 +1499,30 @@ const LAYOUT_TEXT = {
   live: 'живий запис (веб-інтерфейс)', imported: 'віддалений запис (імпорт)', memory: 'сеанс верифікації (пам\'ять сервера)',
 };
 
+// Українська множина: 1 кадр, 2 кадри, 5 кадрів.
+function plural(n, [one, few, many]) {
+  const d = n % 10, h = n % 100;
+  return d === 1 && h !== 11 ? one : d >= 2 && d <= 4 && (h < 12 || h > 14) ? few : many;
+}
+const FRAME_WORDS = ['кадр', 'кадри', 'кадрів'];
+
 // Кадри сеансу зберігаються в пам'яті сторінки як ArrayBuffer (не в кеші браузера на диску),
 // для показу кадр декодується в ImageBitmap; декодованих кадрів тримається не більше BITMAPS.
+// Кадри завантажуються по порядку кількома паралельними запитами; відтворення можна почати,
+// коли завантажено неперервний початок запису (READY від усіх кадрів), і воно не заходить
+// за останній завантажений кадр. Невдалий кадр запитується ще RETRIES рази.
 const Review = {
   uid: null, meta: null, bufs: [], bitmaps: new Map(), loaded: 0, playing: false, speed: 1,
   tau: 0, end: 0, lastTs: 0, shown: -1, token: 0, chartMap: null, BITMAPS: 40,
+  ctrl: null, prefix: 0, missing: [], loading: false, waiting: false,
+  READY: 0.3, RETRIES: 2, WORKERS: 6,
 
   async open(uid) {
     this.close();
     const token = ++this.token;
     this.uid = uid;
-    this.message('Розшифрування запису в пам\'яті сервера і підготовка кадрів…');
+    this.message('Підготовка запису…', true);
+    $('#rv-id').textContent = '–';
     $('#rv-uid').textContent = uid;
     $('#rv-title').textContent = 'Запис сеансу';
     let meta;
@@ -1361,56 +1540,139 @@ const Review = {
     this.end = Math.max(meta.end_s || 0, ft.length ? ft[ft.length - 1] : 0, st.length ? st[st.length - 1] : 0, 0.1);
     this.tau = 0;
     this.bufs = new Array(meta.frames.count);
+    this.renderHeader(meta);
     this.renderInfo(meta);
+    $('#rv-title').textContent = this.title();
+    $('#rv-scrub').disabled = false;
     this.update();
     if (!meta.frames.count) {
       this.message(meta.frames.missing ? 'Відео запису не знайдено – показано лише графік і виклики'
         : 'У вікні сеансу немає кадрів відео');
-      $('#rv-scrub').disabled = false;
       return;
     }
-    this.message(`Завантаження кадрів: 0 з ${meta.frames.count}`);
+    this.message(`Завантаження кадрів: 0 з ${meta.frames.count}`, true);
+    this.ctrl = new AbortController();
+    await this.load([...Array(meta.frames.count).keys()], token);
+  },
+
+  // Завантажує кадри indices (за зростанням); невдалі після повторів – у missing.
+  async load(indices, token) {
+    const uid = this.uid, signal = this.ctrl.signal;
+    this.loading = true;
+    this.missing = [];
+    this.progress();
+    const fetchFrame = async i => {
+      for (let attempt = 0; attempt <= this.RETRIES; attempt++) {
+        if (token !== this.token) return false;
+        try {
+          const r = await fetch(`/api/review/${encodeURIComponent(uid)}/frame/${i}.jpg`, { cache: 'no-store', signal });
+          if (r.ok) {
+            const buf = await r.arrayBuffer();
+            if (token !== this.token) return false;
+            this.bufs[i] = buf;
+            return true;
+          }
+          if (r.status >= 400 && r.status < 500) return false;   // такого кадру немає або доступ закрито
+        } catch (_) {
+          if (signal.aborted || token !== this.token) return false;
+        }
+        await new Promise(res => setTimeout(res, 300 * (attempt + 1)));
+      }
+      return false;
+    };
     let next = 0;
     const worker = async () => {
-      while (next < meta.frames.count && token === this.token) {
-        const i = next++;
-        try {
-          const r = await fetch(`/api/review/${encodeURIComponent(uid)}/frame/${i}.jpg`, { cache: 'no-store' });
-          if (!r.ok) continue;
-          const buf = await r.arrayBuffer();
-          if (token !== this.token) return;
-          this.bufs[i] = buf;
+      while (next < indices.length && token === this.token) {
+        const i = indices[next++];
+        const ok = await fetchFrame(i);
+        if (token !== this.token) return;
+        if (ok) {
           this.loaded++;
-        } catch (_) { continue; }
-        if (this.loaded === 1 || i === 0) { $('#rv-placeholder').hidden = true; this.draw(true); }
-        if (this.loaded % 10 === 0) $('#rv-title').textContent = `Завантаження кадрів: ${this.loaded} з ${meta.frames.count}`;
+          while (this.prefix < this.bufs.length && this.bufs[this.prefix]) this.prefix++;
+          if (this.loaded === 1 || i === 0) { $('#rv-placeholder').hidden = true; this.draw(true); }
+        } else {
+          this.missing.push(i);
+        }
+        this.progress();
       }
     };
-    await Promise.all(Array.from({ length: 6 }, worker));
+    await Promise.all(Array.from({ length: this.WORKERS }, worker));
     if (token !== this.token) return;
-    $('#rv-title').textContent = this.title();
-    $('#rv-play').disabled = false;
-    $('#rv-scrub').disabled = false;
+    this.loading = false;
+    this.missing.sort((a, b) => a - b);
+    this.progress();
+    if (!this.loaded) this.message('Кадри відео не завантажено');
     this.draw(true);
+  },
+
+  retry() {
+    if (!this.meta || this.loading || !this.missing.length || !this.ctrl) return;
+    this.load(this.missing.slice(), this.token);
+  },
+
+  // Завантажено достатньо, щоб почати відтворення.
+  ready() {
+    const n = this.meta ? this.meta.frames.count : 0;
+    return !!n && (!this.loading || this.prefix >= Math.ceil(n * this.READY));
+  },
+
+  // Час, до якого відтворення може дійти без пропуску незавантажених кадрів.
+  bufferedEnd() {
+    if (!this.loading) return this.end;
+    const t = this.meta.frames.t;
+    return this.prefix > 0 ? t[Math.min(this.prefix, t.length) - 1] : 0;
+  },
+
+  progress() {
+    const n = this.meta ? this.meta.frames.count : 0;
+    const box = $('#rv-load');
+    const miss = this.missing.length;
+    box.hidden = !n || (!this.loading && !miss);
+    if (!n) return;
+    $('#rv-load-bar').style.width = `${Math.round(this.loaded / n * 100)}%`;
+    const text = this.loading
+      ? `Завантаження кадрів: ${this.loaded} з ${n}${this.waiting ? ' · очікування наступних кадрів…' : ''}`
+      : miss ? `${miss} ${plural(miss, FRAME_WORDS)} не завантажено` : '';
+    $('#rv-load-text').textContent = text;
+    $('#rv-retry').hidden = this.loading || !miss;
+    $('#rv-play').disabled = !this.ready();
+    if (!this.loaded && this.loading) this.message(`Завантаження кадрів: ${this.loaded} з ${n}`, true);
   },
 
   close() {
     this.token++;
+    if (this.ctrl) this.ctrl.abort();
     this.pause();
     for (const b of this.bitmaps.values()) b.close && b.close();
     this.bitmaps.clear();
-    Object.assign(this, { uid: null, meta: null, bufs: [], loaded: 0, tau: 0, shown: -1 });
+    Object.assign(this, { uid: null, meta: null, bufs: [], loaded: 0, tau: 0, shown: -1, ctrl: null, prefix: 0,
+      missing: [], loading: false, waiting: false });
     $('#rv-play').disabled = true;
     $('#rv-scrub').disabled = true;
     $('#rv-chip').hidden = true;
-    $('#rv-sim').hidden = true;
+    $('#rv-load').hidden = true;
+    $('#rv-sim').textContent = '–';
+    $('#rv-model').textContent = '–';
     const c = $('#rv-canvas');
     c.getContext('2d').clearRect(0, 0, c.width, c.height);
   },
 
-  message(text) {
+  message(text, busy = false) {
     $('#rv-message').textContent = text;
+    $('#rv-spinner').hidden = !busy;
     $('#rv-placeholder').hidden = false;
+  },
+
+  // Зв'язок ідентифікаторів: S-NNNN зі списку записів, учасник і № сеансу, ім'я теки запису.
+  renderHeader(m) {
+    if (m.layout === 'memory') {
+      $('#rv-id').textContent = `${m.code || m.uid} · ${m.claimed_identity || '–'}`;
+      $('#rv-uid').textContent = '';
+      return;
+    }
+    const who = m.participant ? `${m.participant}${m.session_index ? `, сеанс ${m.session_index}` : ''}` : '';
+    $('#rv-id').textContent = [m.id, who].filter(Boolean).join(' · ') || m.uid;
+    $('#rv-uid').textContent = `файл ${m.uid}`;
   },
 
   title() {
@@ -1421,7 +1683,7 @@ const Review = {
   },
 
   play() {
-    if (!this.meta || this.playing) return;
+    if (!this.meta || this.playing || !this.ready()) return;
     if (this.tau >= this.end - 1e-3) this.tau = 0;
     this.playing = true;
     this.lastTs = performance.now();
@@ -1430,13 +1692,19 @@ const Review = {
   },
   pause() {
     this.playing = false;
+    this.waiting = false;
     $('#rv-play').textContent = '▶ Відтворити';
   },
   toggle() { if (this.playing) this.pause(); else this.play(); },
   tick(ts) {
     if (!this.playing) return;
-    this.tau = Math.min(this.end, this.tau + Math.max(0, ts - this.lastTs) / 1000 * this.speed);
+    const want = this.tau + Math.max(0, ts - this.lastTs) / 1000 * this.speed;
     this.lastTs = ts;
+    // відтворення чекає на межі завантажених кадрів і не повертається назад після переходу вперед
+    const limit = this.bufferedEnd();
+    const waiting = want > limit && limit < this.end;
+    this.tau = Math.min(this.end, waiting ? Math.max(this.tau, limit) : want);
+    if (waiting !== this.waiting) { this.waiting = waiting; this.progress(); }
     if (this.tau >= this.end) this.pause();
     this.update();
     if (this.playing) requestAnimationFrame(t => this.tick(t));
@@ -1504,8 +1772,8 @@ const Review = {
       const att = Math.max(...chs.map(c => c.attempt)) > 1 ? `спроба ${cur.attempt}, ` : '';
       return { c: cur, text: `${att}виклик ${same.indexOf(cur) + 1} з ${same.length}: ${cur.name} · ${cur.performed ? 'виконано ✓' : 'не виконано ×'}` };
     }
-    if (!chs.length || tau < chs[0].t_start) return { c: null, text: 'Фіксація еталона сеансу: погляд у камеру' };
-    if (tau > chs[chs.length - 1].t_end) return { c: null, text: 'Вікно «після» останнього виклику' };
+    if (!chs.length || tau < chs[0].t_start) return { c: null, text: 'Початок сеансу: погляд у камеру' };
+    if (tau > chs[chs.length - 1].t_end) return { c: null, text: 'Після останнього виклику' };
     return { c: null, text: 'Між викликами' };
   },
 
@@ -1518,13 +1786,12 @@ const Review = {
     const cur = this.current();
     $('#rv-chip').hidden = false;
     $('#rv-chip').textContent = cur.text;
-    // поточна подібність s_ref у момент кадру
+    // поточна подібність s_ref, s_enr у момент кадру (у «Технічних відомостях»)
     const st = m.series.t;
     let k = -1;
     for (let i = 0; i < st.length && st[i] <= this.tau + 1e-6; i++) k = i;
     const sref = k >= 0 ? m.series.s_ref[k] : null;
-    $('#rv-sim').hidden = sref == null;
-    if (sref != null) $('#rv-sim').textContent = `s_ref ${fmt(sref)} · s_enr ${fmt(m.series.s_enr[k])}`;
+    $('#rv-sim').textContent = sref == null ? '–' : `s_ref ${fmt(sref)} · s_enr ${fmt(m.series.s_enr[k])}`;
     $$('#rv-challenges li[data-i]').forEach(li => li.classList.toggle('current', cur.c != null && +li.dataset.i === m.challenges.indexOf(cur.c)));
     drawReviewChart($('#rv-chart'), this);
     this.draw();
@@ -1543,6 +1810,8 @@ const Review = {
     const rows = [];
     if (m.participant) rows.push(['Учасник', m.participant]);
     rows.push(['Заявлена особа', m.claimed_identity || '–']);
+    // одне поняття: для атаки заявлена особа – це підставлене обличчя; окремий рядок лише якщо вони різні
+    if (m.target_face && m.target_face !== m.claimed_identity) rows.push(['Цільове обличчя', m.target_face]);
     if (m.session_index) rows.push(['Сеанс у записі', `№ ${m.session_index}`]);
     if (m.lighting) rows.push(['Освітлення', LIGHT_SHORT[m.lighting] || m.lighting]);
     rows.push(['Тривалість', m.duration_s != null ? `${fmt(m.duration_s, 1)} с` : '–']);
@@ -1561,15 +1830,16 @@ const Review = {
     // мітка набору даних: що насправді було в записі
     let truth = 'Живий сеанс верифікації – мітки набору немає';
     if (m.presentation_type === 'attack') {
-      const tool = App.config.swap_tools[m.swap_tool] || m.swap_tool || 'інструмент не вказано';
-      truth = `<b>Атака підміни обличчя</b><br><span class="muted">${esc(tool)}${m.target_face ? ', цільове обличчя ' + esc(m.target_face) : ''}</span>`;
+      const tool = m.swap_tool ? toolLabel(m.swap_tool) : 'інструмент не вказано';
+      truth = `<b>Атака підміни обличчя</b><br><span class="muted">${esc(tool)}</span>`;
     } else if (m.presentation_type === 'bona_fide') {
       truth = '<b>Справжнє подання</b>';
     }
     const d = m.decision.decision;
     if (m.presentation_type && (d === 'attack' || d === 'bona_fide')) {
       const ok = (d === 'attack') === (m.presentation_type === 'attack');
-      truth += `<div class="match ${ok ? 'ok' : 'bad'}">${ok ? 'Рішення збігається з міткою' : 'Рішення не збігається з міткою'}</div>`;
+      truth += `<div class="match ${ok ? 'ok' : 'bad'}">${ok ? 'Рішення збігається з міткою' : 'Рішення не збігається з міткою'}</div>`
+        + '<div class="hint small">Збіг на одному записі не означає точності моделі</div>';
     }
     $('#rv-truth').innerHTML = truth;
     setReviewDecision(m);
@@ -1582,12 +1852,12 @@ function setReviewDecision(m) {
   if (d) {
     if (d.source === 'none') {
       caption = 'Запис без оцінки';
-      title = 'ОЦІНКИ НЕМАЄ';
+      title = 'Оцінки немає';
       note = d.note;
     } else {
       cls = d.decision === 'offline' ? 'idle' : d.decision;
-      caption = d.source === 'model' ? `Оцінка поточною моделлю (${d.model_version || '?'})` : 'Рішення під час сеансу';
-      title = DECISION_TEXT[d.decision] || 'ОЦІНКИ НЕМАЄ';
+      caption = d.source === 'model' ? 'Оцінка поточною моделлю' : 'Рішення під час сеансу';
+      title = DECISION_TEXT[d.decision] || 'Оцінки немає';
       note = d.source === 'model' ? 'під час запису оцінка не обчислювалася' : d.note;
       if (d.decision === 'offline') note = d.note;
     }
@@ -1599,6 +1869,7 @@ function setReviewDecision(m) {
   $('#rv-d-threshold').textContent = fmt(d ? d.threshold : null);
   $('#rv-d-bar').style.width = `${Math.round(((d && d.score) || 0) * 100)}%`;
   $('#rv-d-note').textContent = note || '';
+  $('#rv-model').textContent = d && d.model_version ? d.model_version : '–';
 }
 
 // Графік перегляду: увесь сеанс, вікна викликів з назвами, курсор поточного кадру.
@@ -2070,6 +2341,7 @@ function bind() {
   $('#v-photo').addEventListener('change', e => { if (e.target.files[0]) enrollPhoto(e.target.files[0]); e.target.value = ''; });
   $('#v-main').addEventListener('click', () => (isActive(App.session) ? cancelSession() : startVerify()));
   $('#v-repeat').addEventListener('click', async () => { await cancelSession(); startVerify(); });
+  $('#v-chart-tech').addEventListener('toggle', render);
   $('#r-start').addEventListener('click', () => {
     if (isActive(App.session)) { cancelSession(); return; }
     startSession({ mode: 'record', recording: recordParams() });
@@ -2083,6 +2355,11 @@ function bind() {
     const v = e.target.closest('[data-open-review]');
     if (v) location.hash = `#/review/${encodeURIComponent(v.dataset.openReview)}`;
   });
+  $$('[data-r-tab]').forEach(b => b.addEventListener('click', () => setRecordTab(b.dataset.rTab)));
+  $$('#r-f-participant, #r-f-type, #r-f-status').forEach(el => el.addEventListener('change', renderRecordingRows));
+  $('#r-f-search').addEventListener('input', renderRecordingRows);
+  $('#r-ex-bona').addEventListener('click', () => openExample('bona_fide'));
+  $('#r-ex-attack').addEventListener('click', () => openExample('attack'));
 
   // дашборд, база осіб, налаштування
   $('#d-incidents').addEventListener('click', e => {
@@ -2145,6 +2422,7 @@ function bind() {
 
   // перегляд сеансу
   $('#rv-play').addEventListener('click', () => Review.toggle());
+  $('#rv-retry').addEventListener('click', () => Review.retry());
   $('#rv-scrub').addEventListener('input', e => { Review.pause(); Review.seek(+e.target.value / 1000 * Review.end); });
   $$('.speed [data-speed]').forEach(b => b.addEventListener('click', () => Review.setSpeed(+b.dataset.speed)));
   const chart = $('#rv-chart');
