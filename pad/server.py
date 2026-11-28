@@ -12,7 +12,8 @@ scripts/demo.py (FramePipeline -> SessionManager), і повертає ключ�
 REST:
     GET  /api/config                     параметри модуля, типи викликів, стан ключа
     GET  /api/participants               псевдоніми із зареєстрованим еталоном
-    POST /api/participants/{id}/image    еталон з фотографії (тіло запиту – JPEG або PNG)
+    POST /api/participants/{id}/image    еталон з фотографії (тіло запиту – JPEG або PNG);
+                                         наявний еталон – 409, замінити – ?replace=true
     POST /api/sessions                   новий сеанс верифікації або запису
     GET  /api/sessions/{id}              стан сеансу
     POST /api/sessions/{id}/cancel       перервати сеанс
@@ -36,7 +37,9 @@ REST:
 зміна бази осіб, налаштувань, облікових записів і запис набору даних – лише для адміністратора.
 WebSocket /ws/stream:
     текст {"cmd": "attach", "session_id": 1} – наступні кадри йдуть у сеанс;
-    текст {"cmd": "enroll", "person_id": "P01"} – реєстрація еталона за 30 кадрами;
+    текст {"cmd": "enroll", "person_id": "P01"} – реєстрація еталона за 30 кадрами
+        (наявний псевдонім – помилка з code «person_exists», замінити – "replace": true),
+        {"cmd": "enroll_cancel"} – перервати реєстрацію;
     текст {"cmd": "monitor", "on": true} – наступні кадри йдуть на ідентифікацію 1:N
         (база еталонів перечитується), {"cmd": "monitor", "on": false} – вимкнути;
     двійкове повідомлення – 8 байт часу кадру (float64, little-endian, с) і JPEG.
@@ -118,6 +121,10 @@ ALERT_HOLD_S = 2.0
 
 #: Скільки останніх подій журналу моніторингу надсилати з кожним кадром.
 EVENTS_IN_FRAME = 12
+
+#: Невідоме обличчя вважається тим самим, що й у попередніх кадрах, якщо рамки перекриваються
+#: щонайменше на стільки (IoU) або ембединги подібні не менше за поріг розпізнавання.
+UNKNOWN_TRACK_IOU = 0.3
 
 #: Знімки облич для журналу інцидентів: скільки останніх тримати (лише в пам'яті) і висота, пікселів.
 MAX_SNAPSHOTS = 50
@@ -301,9 +308,8 @@ class StreamConnection:
     session_id: int | None = None
     enroll_id: str | None = None
     enroll_frames: list = field(default_factory=list)
+    enroll_replace: bool = False      # адміністратор погодився замінити наявний еталон
     monitor: bool = False
-    # моніторинг: для кожної особи (або «unknown») – кадрів поспіль, час останнього кадру, чи є подія
-    presence: dict = field(default_factory=dict)
 
 
 def check_pseudonym(value: str, what: str) -> str:
@@ -354,6 +360,25 @@ def _r(x, digits: int = 4):
     return None if x is None or not math.isfinite(x) else round(float(x), digits)
 
 
+def box_iou(a, b) -> float:
+    """Перекриття двох рамок (x, y, w, h): площа перетину до площі об'єднання."""
+    ax, ay, aw, ah = (float(v) for v in a[:4])
+    bx, by, bw, bh = (float(v) for v in b[:4])
+    iw = max(0.0, min(ax + aw, bx + bw) - max(ax, bx))
+    ih = max(0.0, min(ay + ah, by + bh) - max(ay, by))
+    inter = iw * ih
+    union = aw * ah + bw * bh - inter
+    return inter / union if union > 0 else 0.0
+
+
+def cosine(a, b) -> float:
+    a, b = np.asarray(a, dtype=np.float32).ravel(), np.asarray(b, dtype=np.float32).ravel()
+    if a.shape != b.shape:
+        return 0.0
+    n = float(np.linalg.norm(a) * np.linalg.norm(b))
+    return float(a @ b) / n if n > 0 else 0.0
+
+
 def face_snapshot(frame: np.ndarray, bbox, height: int = SNAPSHOT_HEIGHT) -> bytes | None:
     """Знімок обличчя для журналу інцидентів: рамка [x, y, w, h] із запасом 25 %, JPEG."""
     x, y, w, h = (float(v) for v in bbox[:4])
@@ -398,6 +423,12 @@ class PadService:
         self.memory_times: dict[str, str] = {}          # коли еталон зареєстровано через сервер
         self.day_counts: dict[str, dict[str, int]] = {}  # лічильники подій за днями (для дашборду)
         self.last_frame_at: float | None = None          # час останнього кадру з браузера (time.time)
+        # Моніторинг: хто зараз у кадрі – для кожної особи (і кожного невідомого обличчя) кадрів поспіль,
+        # час останнього кадру, чи є подія. Стан спільний для всіх з'єднань: після перепідключення
+        # браузера або повернення на вкладку «Моніторинг» та сама особа не дає нової події.
+        self.presence: dict = {}
+        self._unknown_ids = itertools.count(1)
+        self.unknown_seen: dict = {"count": 0, "similarity": None}   # останні невідомі обличчя (сповіщення)
         self.started_at = datetime.now()
         self.sessions: dict[int, LiveSession] = {}
         self.stats = RunStats()
@@ -571,17 +602,28 @@ class PadService:
                      self.manager.settings.threshold)
         return self.settings_view()
 
-    def enroll_image(self, person_id: str, body: bytes) -> dict:
+    def person_exists(self, person_id: str) -> bool:
+        """Чи є в базі еталон з таким псевдонімом (у пам'яті або у файлі, навіть недоступний)."""
+        return any(p["id"] == person_id for p in self.participants())
+
+    def enroll_image(self, person_id: str, body: bytes, replace: bool = False) -> dict:
+        """Еталон з фото. Наявний еталон замінюється лише з явною згодою (replace=True), інакше 409."""
         person_id = check_pseudonym(person_id, "псевдонім")
         img = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR) if body else None
         if img is None:
             raise HTTPException(422, "очікується зображення JPEG або PNG")
         with self.lock:
+            existed = self.person_exists(person_id)
+            if existed and not replace:
+                raise HTTPException(409, f"особа {person_id} уже є в базі; еталон не змінено")
             emb = self.pipeline.embed_image(img)
             if emb is None:
                 raise HTTPException(422, "на фотографії обличчя не виявлено")
             stored = self.store_embedding(person_id, emb)
-        return {"person_id": person_id, "stored": stored}
+        result = {"person_id": person_id, "stored": stored}
+        if existed:
+            result["replaced"] = True
+        return result
 
     # ----- сеанси -----
 
@@ -823,10 +865,17 @@ class PadService:
                 live = self.sessions.get(conn.session_id) if conn.session_id else None
                 if live is not None and not live.cancelled and not live.session.state.is_final:
                     return {"type": "error", "message": "під час сеансу реєстрація недоступна"}
+                replace = msg.get("replace") is True
+                if not replace and self.person_exists(pid):
+                    return {"type": "error", "code": "person_exists", "person_id": pid,
+                            "message": f"особа {pid} уже є в базі; еталон не змінено"}
                 conn.session_id = None
                 conn.monitor = False
-                conn.enroll_id, conn.enroll_frames = pid, []
+                conn.enroll_id, conn.enroll_frames, conn.enroll_replace = pid, [], replace
                 return {"type": "enroll_started", "person_id": pid, "frames": ENROLL_FRAMES}
+            if cmd == "enroll_cancel":
+                conn.enroll_id, conn.enroll_frames, conn.enroll_replace = None, [], False
+                return {"type": "enroll_cancelled"}
             if cmd == "monitor":
                 if not msg.get("on", True):
                     conn.monitor = False
@@ -835,7 +884,7 @@ class PadService:
                 if live is not None and not live.cancelled and not live.session.state.is_final:
                     return {"type": "error", "message": "під час сеансу верифікації моніторинг недоступний"}
                 conn.session_id = conn.enroll_id = None
-                conn.enroll_frames, conn.presence = [], {}
+                conn.enroll_frames = []
                 conn.monitor = True
                 self.reload_gallery()
                 return {"type": "monitor_started", "monitor": self.monitor_status()}
@@ -926,13 +975,22 @@ class PadService:
         if n < ENROLL_FRAMES:
             return {"person_id": pid, "progress": n / ENROLL_FRAMES, "done": False}
         emb = enroll_embedding(conn.enroll_frames, self.manager.settings.min_det_score)
-        conn.enroll_id, conn.enroll_frames = None, []
+        replace = conn.enroll_replace
+        conn.enroll_id, conn.enroll_frames, conn.enroll_replace = None, [], False
+        if not replace and self.person_exists(pid):
+            # еталон з тим самим псевдонімом додано, поки збиралися кадри (наприклад, з фото)
+            return {"person_id": pid, "progress": 1.0, "done": True, "ok": False, "code": "person_exists",
+                    "message": f"особу {pid} тим часом додано до бази; еталон не змінено"}
         if emb is None:
             return {"person_id": pid, "progress": 1.0, "done": True, "ok": False,
                     "message": "обличчя не виявлено з потрібною упевненістю, повторіть реєстрацію"}
+        existed = self.person_exists(pid)
         stored = self.store_embedding(pid, emb)
-        log.info("еталон %s зареєстровано (%s)", pid, stored)
-        return {"person_id": pid, "progress": 1.0, "done": True, "ok": True, "stored": stored}
+        log.info("еталон %s зареєстровано (%s)%s", pid, stored, ", попередній замінено" if existed else "")
+        result = {"person_id": pid, "progress": 1.0, "done": True, "ok": True, "stored": stored}
+        if existed:
+            result["replaced"] = True
+        return result
 
     # ----- моніторинг: ідентифікація 1:N -----
 
@@ -1044,13 +1102,40 @@ class PadService:
             raise HTTPException(404, "знімка немає: зберігаються лише останні знімки і лише до перезапуску сервера")
         return jpeg
 
+    def _unknown_keys(self, unknown: list, t: float) -> list[str]:
+        """Ключі присутності для невідомих облич кадру (список пар рамка–ембединг).
+
+        Обличчя вважається тим самим, що й у попередніх кадрах, якщо його рамка перекривається
+        з попередньою (IoU не менше UNKNOWN_TRACK_IOU) або ембединги подібні не менше за поріг
+        розпізнавання. Інакше це нове невідоме обличчя з власним ключем «?N», тож двоє невідомих
+        у кадрі дають дві події, а не одну.
+        """
+        tracks = [(k, e) for k, e in self.presence.items()
+                  if k.startswith("?") and t - e["last"] <= self.monitor.event_gap_s]
+        pairs = []
+        for i, (bbox, emb) in enumerate(unknown):
+            for k, e in tracks:
+                iou = box_iou(bbox, e["box"])
+                sim = cosine(emb, e["emb"])
+                score = (sim if sim >= self.gallery.threshold else 0.0) + (iou if iou >= UNKNOWN_TRACK_IOU else 0.0)
+                if score > 0:
+                    pairs.append((score, i, k))
+        keys: list[str | None] = [None] * len(unknown)
+        used = set()
+        for _, i, k in sorted(pairs, reverse=True):
+            if keys[i] is None and k not in used:
+                keys[i] = k
+                used.add(k)
+        return [k if k is not None else f"?{next(self._unknown_ids)}" for k in keys]
+
     def _monitor_frame(self, conn: StreamConnection, t: float, frame: np.ndarray) -> dict:
         """Кадр моніторингу: усі обличчя, найближчий еталон кожного, журнал і сповіщення.
 
         Подія «особа з'явилася» потрапляє в журнал, коли особу (або невідоме обличчя)
         розпізнано confirm_frames кадрів поспіль: окремий кадр з розмитим обличчям
         не дає хибного сповіщення. Поки особа лишається в кадрі (з пропусками не
-        довшими за event_gap_s), повторна подія не пишеться.
+        довшими за event_gap_s), повторна подія не пишеться. Стан присутності спільний
+        для всіх з'єднань, тому перепідключення браузера не дає повторних подій.
         """
         st = self.monitor
         found, timings = self.pipeline.faces(frame, st.min_det_score, st.max_faces)
@@ -1060,45 +1145,50 @@ class PadService:
         timings["total_ms"] += timings["search_ms"]
         self.stats.add(timings, None)
 
-        faces, seen, boxes = [], {}, {}
-        for (box, _), m in zip(found, matches):
-            faces.append({"box": [float(v) for v in box.bbox], "det_score": float(box.score),
-                          "person_id": m.person_id, "similarity": m.similarity, "known": m.known,
-                          "nearest": m.nearest})
-            key = m.person_id
+        faces, seen, unknown = [], {}, []
+        for (box, emb), m in zip(found, matches):
+            face = {"box": [float(v) for v in box.bbox], "det_score": float(box.score),
+                    "person_id": m.person_id, "similarity": m.similarity, "known": m.known,
+                    "nearest": m.nearest}
+            faces.append(face)
             sim = m.similarity if math.isfinite(m.similarity) else None
-            if key not in seen or (sim is not None and (seen[key] is None or sim > seen[key])):
-                seen[key] = sim
-                boxes[key] = box.bbox
+            if m.known:
+                prev = seen.get(m.person_id)
+                if prev is None or (sim is not None and (prev[0] is None or sim > prev[0])):
+                    seen[m.person_id] = (sim, box.bbox, face)
+            else:
+                unknown.append((box, emb, sim, face))
+        keys = self._unknown_keys([(box.bbox, emb) for box, emb, _, _ in unknown], t)
+        for key, (box, emb, sim, face) in zip(keys, unknown):
+            seen[key] = (sim, box.bbox, face)
+            self.presence.setdefault(key, {"streak": 0, "last": t, "logged": False}).update(
+                emb=np.asarray(emb, dtype=np.float32), box=np.asarray(box.bbox, dtype=float))
 
-        for key, entry in list(conn.presence.items()):
+        for key, entry in list(self.presence.items()):
             if key not in seen:
                 entry["streak"] = 0
                 if t - entry["last"] > st.event_gap_s:
-                    del conn.presence[key]
-        for key, sim in seen.items():
-            entry = conn.presence.get(key)
+                    del self.presence[key]
+        for key, (sim, bbox, face) in seen.items():
+            entry = self.presence.get(key)
             if entry is None or t - entry["last"] > st.event_gap_s:
-                entry = conn.presence[key] = {"streak": 0, "last": t, "logged": False}
+                entry = self.presence[key] = {**(entry or {}), "streak": 0, "last": t, "logged": False}
             entry["streak"] += 1
             entry["last"] = t
             if entry["streak"] >= st.confirm_frames and not entry["logged"]:
                 entry["logged"] = True
-                known = key is not None
-                self._event("known" if known else "unknown", key, sim,
-                            snapshot=face_snapshot(frame, boxes[key]),
-                            nearest=None if known else next((f["nearest"] for f in faces if not f["known"]), None))
+                known = face["known"]
+                self._event("known" if known else "unknown", face["person_id"], sim,
+                            snapshot=face_snapshot(frame, bbox), nearest=None if known else face["nearest"])
                 if not known:
                     log.warning("моніторинг: невідома особа, подібність %s", sim)
 
-        unknown = conn.presence.get(None)
-        alert = None
-        if unknown is not None:
-            if None in seen:
-                unknown["count"] = sum(not f["known"] for f in faces)
-                unknown["similarity"] = seen[None]
-            if unknown["logged"] and t - unknown["last"] <= ALERT_HOLD_S:
-                alert = {"count": unknown["count"], "similarity": unknown["similarity"]}
+        if unknown:
+            sims = [sim for _, _, sim, _ in unknown if sim is not None]
+            self.unknown_seen = {"count": len(unknown), "similarity": max(sims) if sims else None}
+        held = any(k.startswith("?") and e["logged"] and t - e["last"] <= ALERT_HOLD_S
+                   for k, e in self.presence.items())
+        alert = dict(self.unknown_seen) if held else None
         h, w = frame.shape[:2]
         return {"type": "frame", "t": t, "size": [w, h], "face": None, "hand": None, "hands": [], "box": None,
                 "timings": {k: round(v, 1) for k, v in timings.items()},
@@ -1532,14 +1622,17 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         return service.participants()
 
     @app.post("/api/participants/{person_id}/image")
-    async def post_participant_image(person_id: str, request: Request):
+    async def post_participant_image(person_id: str, request: Request, replace: bool = False):
         body = await request.body()
         if len(body) > MAX_BODY:
             raise HTTPException(413, "фото більше 10 МБ")
         if request.headers.get("content-type", "").split(";")[0].strip() not in IMAGE_TYPES:
             raise HTTPException(415, "очікується зображення JPEG або PNG")
-        result = await run_in_threadpool(service.enroll_image, person_id, body)
-        audit(request, "person.add", result["person_id"], {"source": "photo", "stored": result["stored"]})
+        result = await run_in_threadpool(service.enroll_image, person_id, body, replace)
+        changes = {"source": "photo", "stored": result["stored"]}
+        if result.get("replaced"):
+            changes["replaced"] = True
+        audit(request, "person.add", result["person_id"], changes)
         return result
 
     @app.post("/api/sessions")
@@ -1683,8 +1776,10 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
                         reply = await run_in_threadpool(service.process_frame, conn, t, data[8:])
                         enrolled = reply.get("enroll") if isinstance(reply, dict) else None
                         if auth is not None and enrolled and enrolled.get("ok"):
-                            auth.audit(user, "person.add", enrolled["person_id"],
-                                       {"source": "camera", "stored": enrolled.get("stored")})
+                            changes = {"source": "camera", "stored": enrolled.get("stored")}
+                            if enrolled.get("replaced"):
+                                changes["replaced"] = True
+                            auth.audit(user, "person.add", enrolled["person_id"], changes)
                 elif msg.get("text") is not None:
                     try:
                         cmd = json.loads(msg["text"]) if len(msg["text"]) <= MAX_WS_MESSAGE else {}
