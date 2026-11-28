@@ -163,10 +163,11 @@ function incidentView(e) {
 }
 
 const snapshotUrl = e => `/api/incidents/${e.id}/snapshot.jpg`;
-// Знімок міг зникнути з пам'яті сервера (перезапуск, понад 50 знімків) – тоді показується порожня рамка.
+// Знімок міг зникнути з пам'яті сервера (перезапуск, понад 50 знімків) – тоді показується силует.
+const NOIMG_TITLE = 'Знімок недоступний: сервер зберігає знімки лише в пам’яті до перезапуску';
 const thumb = (e, cls = '') => e.snapshot
-  ? `<img class="${cls}" src="${snapshotUrl(e)}" alt="" onerror="this.outerHTML='<span class=&quot;noimg&quot;></span>'">`
-  : `<span class="noimg ${cls}"></span>`;
+  ? `<img class="${cls}" src="${snapshotUrl(e)}" alt="" onerror="this.outerHTML='<span class=&quot;noimg&quot; title=&quot;${NOIMG_TITLE}&quot;></span>'">`
+  : `<span class="noimg ${cls}" title="${NOIMG_TITLE}"></span>`;
 
 // Нові події з сервера: оновлює журнал і показує сповіщення лише для подій, яких ще не було.
 // Повтори не надходять: сервер пише подію, коли особу підтверджено кілька кадрів поспіль,
