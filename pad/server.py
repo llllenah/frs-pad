@@ -34,7 +34,8 @@ REST:
     GET  /api/users, POST /api/users, PATCH /api/users/{email}      облікові записи (адміністратор)
     GET  /api/audit                      журнал аудиту змін (адміністратор)
 Усі /api/* і /ws/stream, крім входу, виходу й переліку способів входу, потребують JWT (cookie або Authorization: Bearer);
-зміна бази осіб, налаштувань, облікових записів і запис набору даних – лише для адміністратора.
+зміна бази осіб, налаштувань і облікових записів – лише для адміністратора; запис і перегляд
+набору даних – для адміністратора і дослідника, якому решта API недоступна (role_allows).
 WebSocket /ws/stream:
     текст {"cmd": "attach", "session_id": 1} – наступні кадри йдуть у сеанс;
     текст {"cmd": "enroll", "person_id": "P01"} – реєстрація еталона за 30 кадрами
@@ -73,7 +74,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .app import STATE_TEXT, RunStats, _json_default
-from .auth import Auth, AuthError, User, utc_expiry
+from .auth import ROLE_TEXT, Auth, AuthError, User, utc_expiry
 from .classifiers import session_score
 from .features import FEATURE_NAMES
 from .google_auth import CALLBACK_PATH, FLOW_COOKIE, FLOW_TTL_S, GoogleLogin, GoogleLoginDenied
@@ -215,11 +216,11 @@ class LoginRequest(BaseModel):
 class UserCreateRequest(BaseModel):
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
-    role: Literal["admin", "operator"] = "operator"
+    role: Literal["admin", "operator", "researcher"] = "operator"
 
 
 class UserUpdateRequest(BaseModel):
-    role: Literal["admin", "operator"] | None = None
+    role: Literal["admin", "operator", "researcher"] | None = None
     active: bool | None = None
     password: str | None = Field(None, max_length=200)
 
@@ -1517,8 +1518,12 @@ def request_token(headers, cookies) -> str | None:
     return cookies.get(TOKEN_COOKIE)
 
 
+COMMON_API = ("/api/auth/", "/api/config", "/api/sessions")
+RESEARCH_API = ("/api/recordings", "/api/review/", "/api/stats")
+
+
 def admin_only(method: str, path: str) -> bool:
-    """Дії, доступні лише адміністратору: зміна бази осіб і налаштувань, облікові записи, набір даних."""
+    """Дії, недоступні оператору: зміна бази осіб і налаштувань, облікові записи, набір даних."""
     if path.startswith(("/api/users", "/api/audit", "/api/recordings")):
         return True
     if method == "DELETE" and path.startswith("/api/persons/"):
@@ -1526,6 +1531,21 @@ def admin_only(method: str, path: str) -> bool:
     if method == "PUT" and path == "/api/settings":
         return True
     return method == "POST" and path.startswith("/api/participants/")
+
+
+def role_allows(role: str, method: str, path: str) -> bool:
+    """Права ролей на рівні API (ТЗ, п. 4.1.2.2.4, 4.2.1).
+
+    Адміністратор – усі дії. Оператор – моніторинг, верифікація, журнал, перегляд бази осіб
+    і налаштувань без їх зміни. Дослідник – лише дослідницька підсистема: запис сеансів
+    набору даних, їх перегляд і розмітка. Режим сеансу (верифікація чи запис) додатково
+    перевіряє POST /api/sessions.
+    """
+    if role == "admin" or path.startswith(COMMON_API):
+        return True
+    if role == "researcher":
+        return path.startswith(RESEARCH_API)
+    return not admin_only(method, path)
 
 
 # ----- застосунок FastAPI -----
@@ -1576,9 +1596,9 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
                 user, _ = auth.decode(request_token(request.headers, request.cookies))
             except AuthError as exc:
                 return denied(str(exc), exc.status)
-            if user.role != "admin" and admin_only(request.method, path):
+            if not role_allows(user.role, request.method, path):
                 log.warning("%s (%s): відмовлено в доступі до %s %s", user.email, user.role, request.method, path)
-                return denied("недостатньо прав: дія доступна лише адміністратору", 403)
+                return denied(f"недостатньо прав: дія недоступна для ролі «{ROLE_TEXT[user.role]}»", 403)
             request.state.user = user
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
@@ -1751,8 +1771,10 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     @app.post("/api/sessions")
     def post_session(req: SessionRequest, request: Request):
         user: User | None = request.state.user
-        if req.mode == "record" and user is not None and user.role != "admin":
-            raise HTTPException(403, "запис набору даних доступний лише адміністратору")
+        if req.mode == "record" and user is not None and user.role == "operator":
+            raise HTTPException(403, "запис набору даних доступний адміністратору і досліднику")
+        if req.mode == "verify" and user is not None and user.role == "researcher":
+            raise HTTPException(403, "верифікація доступна адміністратору і оператору")
         if user is not None:
             req.operator_id = user.email   # оператора визначає вхід до системи, а не тіло запиту
         return service.create_session(req)
@@ -1832,10 +1854,16 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         return Response(jpeg, media_type="image/jpeg", headers=NO_STORE)
 
     def review_allowed(request: Request, uid: str) -> None:
-        """Сеанси верифікації з пам'яті бачить і оператор, записи набору даних – лише адміністратор."""
+        """Сеанси верифікації з пам'яті бачать адміністратор і оператор, записи набору даних –
+        адміністратор і дослідник."""
         user: User | None = request.state.user
-        if user is not None and user.role != "admin" and not service.is_memory_review(uid):
-            raise HTTPException(403, "перегляд записів набору даних доступний лише адміністратору")
+        if user is None or user.role == "admin":
+            return
+        memory = service.is_memory_review(uid)
+        if user.role == "operator" and not memory:
+            raise HTTPException(403, "перегляд записів набору даних доступний адміністратору і досліднику")
+        if user.role == "researcher" and memory:
+            raise HTTPException(403, "перегляд сеансів верифікації доступний адміністратору і оператору")
 
     @app.get("/api/review/{uid}")
     def get_review(uid: str, request: Request):
@@ -1902,6 +1930,8 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
                     cmd = cmd if isinstance(cmd, dict) else {}
                     if user is not None and user.role != "admin" and cmd.get("cmd") == "enroll":
                         reply = {"type": "error", "message": "реєстрація еталона доступна лише адміністратору"}
+                    elif user is not None and user.role == "researcher" and cmd.get("cmd") == "monitor":
+                        reply = {"type": "error", "message": "моніторинг недоступний для ролі «дослідник»"}
                     else:
                         reply = await run_in_threadpool(service.command, conn, cmd)
                 else:

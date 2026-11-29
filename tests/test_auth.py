@@ -243,6 +243,30 @@ def test_operator_cannot_change_data(tmp_path, auth):
     assert client.get(f"/api/review/{uid}/frame/0.jpg").status_code == 403
 
 
+def test_researcher_sees_only_research_subsystem(tmp_path, auth):
+    researcher = "researcher@example.com"
+    auth.store.create(researcher, PASSWORD, "researcher")
+    client, service = make_app(tmp_path, auth)
+    assert login(client, researcher).json()["user"]["role_text"] == "дослідник"
+    assert client.get("/api/recordings").status_code != 403   # без ключа набору даних – 409, але не відмова в правах
+    assert client.get("/api/config").status_code == 200
+    denied = [
+        client.get("/api/persons"),
+        client.get("/api/monitor"),
+        client.get("/api/incidents"),
+        client.get("/api/dashboard"),
+        client.get("/api/settings"),
+        client.get("/api/participants"),
+        client.get("/api/users"),
+        client.get("/api/audit"),
+        client.post("/api/sessions", json={"claimed_person_id": "P01"}),   # верифікація
+    ]
+    assert [r.status_code for r in denied] == [403] * len(denied)
+    with client.websocket_connect("/ws/stream") as ws:
+        ws.send_text(json.dumps({"cmd": "monitor", "on": True}))
+        assert json.loads(ws.receive_text())["type"] == "error"
+
+
 def test_admin_manages_users_and_actions_are_audited(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     login(client)

@@ -449,7 +449,9 @@ details summary:hover { color: var(--text); }
 
 body.signed-out .topbar, body.signed-out .view, body.signed-out .popups { display: none !important; }
 body:not(.signed-out) .login-page, body.loading .login-page { display: none; }
-body.role-operator .admin-only { display: none !important; }
+body.role-operator .admin-only, body.role-researcher .admin-only { display: none !important; }
+body.role-operator .research-tab { display: none !important; }
+body.role-researcher .topbar nav a:not([data-view="record"]) { display: none !important; }
 body:not(.role-operator) .operator-only { display: none !important; }
 body.role-operator #view-persons .grid2 { grid-template-columns: minmax(0, 1fr); }
 

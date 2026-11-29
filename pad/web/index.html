@@ -39,7 +39,7 @@
     <a href="#/monitor" data-view="monitor">Моніторинг</a>
     <a href="#/verify" data-view="verify">Верифікація</a>
     <a href="#/persons" data-view="persons">База осіб</a>
-    <a href="#/record" data-view="record" class="admin-only">Дослідження</a>
+    <a href="#/record" data-view="record" class="research-tab">Дослідження</a>
     <a href="#/settings" data-view="settings">Налаштування</a>
     <a href="#/users" data-view="users" class="admin-only">Користувачі</a>
   </nav>
@@ -545,9 +545,10 @@
           <label class="f" for="u-role">Роль</label>
           <select id="u-role" aria-describedby="u-role-hint">
             <option value="operator">Оператор</option>
+            <option value="researcher">Дослідник</option>
             <option value="admin">Адміністратор</option>
           </select>
-          <span class="role-hint" id="u-role-hint"><span>Оператор – моніторинг, верифікація, перегляд подій</span><span>Адміністратор – також база осіб, налаштування, користувачі, записи</span></span>
+          <span class="role-hint" id="u-role-hint"><span>Оператор – моніторинг, верифікація, перегляд подій</span><span>Дослідник – лише запис і перегляд набору даних</span><span>Адміністратор – усі вкладки: база осіб, налаштування, користувачі, записи</span></span>
         </div>
         <p class="field-error" id="u-form-error" role="alert" hidden></p>
         <div class="add-row"><button class="btn primary" id="u-submit" type="submit">Створити</button></div>

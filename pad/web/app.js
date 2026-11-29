@@ -347,8 +347,10 @@ async function api(path, opts = {}) {
 
 // ----- вхід до системи (рисунок 4.1) -----
 
-const ROLE_TEXT = { admin: 'адміністратор', operator: 'оператор' };
+const ROLE_TEXT = { admin: 'адміністратор', operator: 'оператор', researcher: 'дослідник' };
 const isAdmin = () => !Auth.enabled || (App.user && App.user.role === 'admin');
+// дослідник бачить лише вкладку «Дослідження» і перегляд записів набору даних
+const isResearcher = () => Auth.enabled && !!App.user && App.user.role === 'researcher';
 
 function readAuthError() {
   const url = new URL(location.href);
@@ -441,7 +443,8 @@ const Auth = {
     document.body.classList.remove('loading');
     const out = this.enabled && !user;
     document.body.classList.toggle('signed-out', out);
-    document.body.classList.toggle('role-operator', !isAdmin());
+    document.body.classList.toggle('role-operator', !isAdmin() && !isResearcher());
+    document.body.classList.toggle('role-researcher', isResearcher());
     $('#account').hidden = !user;
     if (user) {
       $('#me-email').textContent = user.email;
@@ -720,7 +723,7 @@ const Stream = {
       this.open = true;
       this.inflight = false;
       setLive();
-      refreshIncidents(true);   // після перепідключення старі події не сповіщаються ще раз
+      if (!isResearcher()) refreshIncidents(true);   // після перепідключення старі події не сповіщаються ще раз
       if (App.view === 'monitor') this.send({ cmd: 'monitor', on: true });
       render();
       schedule();
@@ -2677,7 +2680,7 @@ async function patchUser(email, body) {
     try {
       const me = await api('/api/auth/me');
       if (me.user) Auth.apply(me.user);
-      if (ADMIN_VIEWS.has(App.view) && !isAdmin()) route();
+      if (!viewAllowed(App.view)) route();
     } catch (_) { /* дані сесії оновляться під час наступного запиту */ }
   }
   return user;
@@ -2788,21 +2791,24 @@ const VIEWS = {
 };
 const ALL_VIEWS = ['verify', 'monitor', 'record', 'review', 'dashboard', 'persons', 'settings', 'users'];
 const ADMIN_VIEWS = new Set(['record', 'users']);
-const DEFAULT_HASH = '#/monitor';
+const RESEARCH_VIEWS = new Set(['record', 'review']);
+const defaultHash = () => isResearcher() ? '#/record' : '#/monitor';
+// оператору недоступні вкладки адміністратора, досліднику – усе, крім дослідницької підсистеми
+const viewAllowed = view => isResearcher() ? RESEARCH_VIEWS.has(view) : isAdmin() || !ADMIN_VIEWS.has(view);
 
 function route() {
   const prev = App.view;
   const rv = location.hash.match(/^#\/review\/([^/]+)$/);
   let view = rv ? 'review' : VIEWS[location.hash];
   if (!view) {
-    // невідома або порожня адреса (#/research): моніторинг, і в рядку адреси – теж його адреса
-    view = VIEWS[DEFAULT_HASH];
-    history.replaceState(history.state, '', DEFAULT_HASH);
-  } else if (ADMIN_VIEWS.has(view) && !isAdmin()) {
-    // оператор, що відкрив адресу вкладки адміністратора, потрапляє на моніторинг
-    view = VIEWS[DEFAULT_HASH];
-    history.replaceState(history.state, '', DEFAULT_HASH);
-    toast('Ця сторінка доступна лише адміністратору', 'err');
+    // невідома або порожня адреса (#/research): типова вкладка ролі, і в рядку адреси – її адреса
+    view = VIEWS[defaultHash()];
+    history.replaceState(history.state, '', defaultHash());
+  } else if (!viewAllowed(view)) {
+    // адреса вкладки, недоступної для ролі: типова вкладка ролі
+    view = VIEWS[defaultHash()];
+    history.replaceState(history.state, '', defaultHash());
+    toast('Ця сторінка недоступна для вашої ролі', 'err');
   }
   App.view = view;
   for (const v of ALL_VIEWS) $(`#view-${v}`).hidden = App.view !== v;
@@ -3042,8 +3048,10 @@ async function start() {
   Sound.init();
   bind();
   await fillDevices();
-  await refreshPersons();
-  await refreshIncidents(true);   // події до відкриття сторінки – у журналі, але без сповіщень
+  if (!isResearcher()) {
+    await refreshPersons();
+    await refreshIncidents(true);   // події до відкриття сторінки – у журналі, але без сповіщень
+  }
   route();
   Stream.connect();
 }
