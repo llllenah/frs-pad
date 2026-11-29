@@ -585,7 +585,7 @@ class PadService:
     # ----- дашборд і налаштування -----
 
     def dashboard(self) -> dict:
-        """Огляд для охоронця: події за сьогодні, останні інциденти, FPS, кількість осіб у базі."""
+        """Огляд для оператора: події за сьогодні, останні інциденти, FPS, кількість осіб у базі."""
         today = datetime.now().strftime("%Y-%m-%d")
         counts = {k: 0 for k in ("known", "unknown", "pad_bona_fide", "pad_attack", "pad_failed")}
         counts.update(self.day_counts.get(today, {}))
@@ -805,7 +805,9 @@ class PadService:
                 review = live.code
             self._event("pad", s.claimed_person_id, None, decision=dec["decision"], score=dec["score"],
                         code=live.code, origin=live.origin, review=review,
-                        reason=dec["explanation"].get("reason"), snapshot=live.snapshot)
+                        reason=dec["explanation"].get("reason"), snapshot=live.snapshot,
+                        # журнал сеансу (ТЗ, п. 4.2.4.4): типи і порядок викликів, результат перевірки, ознаки
+                        attempts=jsonable(dec["explanation"]["attempts"]))
         if live.recorder is not None:
             record = {"metadata": live.metadata, "settings": live.manager.settings.to_dict(),
                       "embedder": getattr(self.pipeline.embedder, "name", "?"), "decision": dec,
@@ -1481,7 +1483,7 @@ def same_origin(origin: str | None, host: str) -> bool:
     """Запит з тієї самої сторінки: Origin відсутній (не браузер) або збігається з Host.
 
     Браузер додає Origin до кожного POST, PUT, DELETE і WebSocket, тому сторінка
-    іншого сайту, відкрита в браузері охоронця, не може змінити базу осіб чи
+    іншого сайту, відкрита в браузері оператора, не може змінити базу осіб чи
     підключитися до відеопотоку через 127.0.0.1.
     """
     if origin is None:

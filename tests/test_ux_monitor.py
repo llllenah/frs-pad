@@ -121,7 +121,7 @@ def test_presence_survives_reconnect_and_monitor_restart(tmp_path):
         start_monitor(ws)
         send_frames(ws, 3, 1.0)
         assert kinds(client) == ["known"]
-        # охоронець перейшов на іншу вкладку і повернувся: моніторинг перезапущено
+        # оператор перейшов на іншу вкладку і повернувся: моніторинг перезапущено
         ws.send_text(json.dumps({"cmd": "monitor", "on": False}))
         strict_json(ws.receive_text())
         start_monitor(ws)

@@ -343,7 +343,7 @@ details summary:hover { color: var(--text); }
 
 .table td .btn.sm { padding: 3px 10px; }
 
-/* ----- сповіщення охоронця ----- */
+/* ----- сповіщення оператора ----- */
 
 .sound {
   background: none; border: 1px solid #555; color: #e8e8e8; border-radius: 9px; padding: 6px 12px;
@@ -721,7 +721,7 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .incidents-card #m-event-search { width: 100%; margin-bottom: 8px; height: 38px; border: 1px solid #d4d4d4; border-radius: 8px; padding: 0 10px; background: #fff; }
 .incidents-card .incidents { margin-top: 10px; }
 
-/* огляд охорони: помилка замість застарілих чисел */
+/* огляд системи: помилка замість застарілих чисел */
 .load-error {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
   border: 1.5px solid var(--red); background: #fef2f2; color: var(--red); border-radius: var(--radius);

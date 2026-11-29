@@ -369,7 +369,7 @@ def test_verification_result_in_journal_and_review(tmp_path, score, decision, le
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert tree(service.data_dir) == ["incidents.jsonl"]
     fields = {"id", "time", "date", "kind", "level", "person_id", "similarity", "decision", "score",
-              "code", "origin", "reason"}
+              "code", "origin", "reason", "attempts"}
     assert json.loads(service.incident_log.read_text(encoding="utf-8")) == {key: ev[key] for key in fields}
 
 

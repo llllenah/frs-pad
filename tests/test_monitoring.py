@@ -257,4 +257,8 @@ def test_monitor_and_verify_session_share_the_stream(tmp_path):
     events = client.get("/api/monitor").json()["events"]
     assert events[0]["kind"] == "pad" and events[0]["person_id"] == "P01"
     assert events[0]["decision"] == "bona_fide" and events[0]["code"] == final["code"]
+    # журнал сеансу: типи і порядок викликів, результат перевірки виконання і значення ознак
+    done = events[0]["attempts"][-1]
+    assert [c["challenge_type"] for c in done] and all(c["performed"] for c in done)
+    assert all(len(c["features"]) == 26 for c in done)
     assert client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "x"}).status_code == 422

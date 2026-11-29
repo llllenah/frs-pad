@@ -12,7 +12,7 @@
   <form class="login-card" id="login-form" method="post" novalidate>
     <div class="brand dark"><span class="logo"></span><span class="name">FRS Platform</span></div>
     <h1>Вхід до системи</h1>
-    <p class="muted">Увійдіть, щоб відкрити робоче місце охоронця</p>
+    <p class="muted">Увійдіть, щоб відкрити робоче місце оператора</p>
     <label class="f">Електронна пошта<input id="l-email" name="email" type="email" autocomplete="username" spellcheck="false" required></label>
     <div class="login-field">
       <label class="f" for="l-password">Пароль</label>
@@ -51,7 +51,7 @@
   </div>
 </header>
 
-<!-- Сповіщення охоронця: невідома особа, ознаки підміни, перевірку не завершено, перевірку пройдено -->
+<!-- Сповіщення оператора: невідома особа, ознаки підміни, перевірку не завершено, перевірку пройдено -->
 <div class="popups" id="popups" aria-live="assertive"></div>
 
 <!-- Моніторинг: ідентифікація 1:N у потоці камери, перехід до верифікації з викликами -->
@@ -110,7 +110,7 @@
     <div class="m-legend" aria-label="Позначення рамок обличчя">
       <span class="lg known"><i aria-hidden="true">✓</i>Збіг із базою</span>
       <span class="lg unknown"><i aria-hidden="true">?</i>Збігу не знайдено</span>
-      <span class="lg-note">Збіг не означає дозволу на вхід</span>
+      <span class="lg-note">Збіг із базою не підтверджує справжності обличчя</span>
     </div>
   </section>
 
@@ -287,7 +287,7 @@
         </div>
         <div class="g3">
           <label class="f">Інструмент підміни<select id="r-tool"></select></label>
-          <label class="f">Цільове обличчя<input id="r-target" list="persons" placeholder="T01 (синтетичне)" spellcheck="false" autocomplete="off"></label>
+          <label class="f">Цільове обличчя<input id="r-target" list="persons" placeholder="T02 (синтетичне)" spellcheck="false" autocomplete="off"></label>
           <label class="f">Джерело відео<select class="source-select" id="r-source"></select></label>
         </div>
         <div class="g3">
@@ -357,12 +357,12 @@
   </section>
 </main>
 
-<!-- Дашборд: огляд для охоронця за сьогодні (лише дані, які є на сервері) -->
+<!-- Дашборд: огляд для оператора за сьогодні (лише дані, які є на сервері) -->
 <main id="view-dashboard" class="view page" hidden>
   <section class="content">
     <div class="pagehead">
       <div>
-        <h1>Огляд охорони</h1>
+        <h1>Огляд системи</h1>
         <p class="muted" id="d-sub">Події за сьогодні</p>
       </div>
       <a class="btn primary big" href="#/monitor">Відкрити моніторинг</a>
