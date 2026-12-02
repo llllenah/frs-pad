@@ -35,6 +35,7 @@ def stranger(gallery: dict, rng, max_sim=0.3):
 
 # ----- FaceGallery -----
 
+
 def test_known_and_unknown_face():
     base, rng = people(3)
     g = FaceGallery(threshold=0.5, use_faiss=False)
@@ -87,7 +88,12 @@ def test_empty_gallery_add_and_bad_dimension():
 def test_faiss_gives_the_same_result():
     pytest.importorskip("faiss")
     base, rng = people(10, seed=2)
-    q = np.stack([embedding_with_similarity(base[p], s, rng) for p, s in zip(base, np.linspace(0.2, 0.9, 10))])
+    q = np.stack(
+        [
+            embedding_with_similarity(base[p], s, rng)
+            for p, s in zip(base, np.linspace(0.2, 0.9, 10))
+        ]
+    )
     a, b = FaceGallery(0.5, use_faiss=False), FaceGallery(0.5, use_faiss=True)
     a.replace(base)
     b.replace(base)
@@ -109,6 +115,7 @@ def test_monitor_settings():
 
 # ----- режим monitor у WebSocket -----
 
+
 class Scene:
     """Обличчя, які «бачить» камера: список ембедингів, рамки ставляться в ряд."""
 
@@ -116,14 +123,16 @@ class Scene:
         self.embeddings: list[np.ndarray] = []
 
     def faces(self, frame, min_score=0.9, max_faces=5):
-        out = [(FaceBox(np.array([100.0 + 300 * i, 200.0, 200.0, 240.0]), np.zeros((5, 2)), 0.99), e)
-               for i, e in enumerate(self.embeddings[:max_faces])]
+        out = [
+            (FaceBox(np.array([100.0 + 300 * i, 200.0, 200.0, 240.0]), np.zeros((5, 2)), 0.99), e)
+            for i, e in enumerate(self.embeddings[:max_faces])
+        ]
         return out, dict(TIMINGS)
 
 
 def monitor_client(tmp_path, key=None, **monitoring):
     client, service = make_client(tmp_path, key=key)
-    service.memory_enrolled.clear()   # базу осіб для моніторингу кожен тест формує сам
+    service.memory_enrolled.clear()  # базу осіб для моніторингу кожен тест формує сам
     scene = Scene()
     service.pipeline.faces = scene.faces
     service.monitor = MonitorSettings.from_dict({"confirm_frames": 3, **monitoring})
@@ -156,20 +165,33 @@ def test_monitor_known_and_unknown_over_websocket(tmp_path, person_id):
         assert started["type"] == "monitor_started"
         assert started["monitor"]["ids"] == sorted(base) and started["monitor"]["events"] == []
 
-        scene.embeddings = [embedding_with_similarity(base[person_id], 0.85, rng), stranger(base, rng)]
+        scene.embeddings = [
+            embedding_with_similarity(base[person_id], 0.85, rng),
+            stranger(base, rng),
+        ]
         r = send_frames(ws, 2, 10.0)
         faces = r[-1]["monitor"]["faces"]
         assert [f["person_id"] for f in faces] == [person_id, None]
         assert [f["known"] for f in faces] == [True, False]
-        assert faces[0]["similarity"] == pytest.approx(0.85, abs=1e-3) and faces[1]["similarity"] < 0.5
-        assert r[-1]["monitor"]["alert"] is None and r[-1]["monitor"]["events"] == []  # ще не підтверджено
+        assert (
+            faces[0]["similarity"] == pytest.approx(0.85, abs=1e-3)
+            and faces[1]["similarity"] < 0.5
+        )
+        assert (
+            r[-1]["monitor"]["alert"] is None and r[-1]["monitor"]["events"] == []
+        )  # ще не підтверджено
 
         r = send_frames(ws, 5, 11.0)
         mon = r[-1]["monitor"]
         assert mon["alert"]["count"] == 1 and mon["alert"]["similarity"] < 0.5
-        assert sorted(e["kind"] for e in mon["events"]) == ["known", "unknown"]  # по одній події, без повторів
+        assert sorted(e["kind"] for e in mon["events"]) == [
+            "known",
+            "unknown",
+        ]  # по одній події, без повторів
         known = next(e for e in mon["events"] if e["kind"] == "known")
-        assert known["person_id"] == person_id and known["similarity"] == pytest.approx(0.85, abs=1e-3)
+        assert known["person_id"] == person_id and known["similarity"] == pytest.approx(
+            0.85, abs=1e-3
+        )
         assert next(e for e in mon["events"] if e["kind"] == "unknown")["person_id"] is None
 
         # невідома особа пішла: сповіщення ще трохи тримається, потім зникає
@@ -200,7 +222,9 @@ def test_monitor_without_faces_and_empty_gallery(tmp_path):
         assert send_frames(ws, 1, 1.0)[0]["monitor"]["faces"] == []
         scene.embeddings = [l2_normalize(np.ones(128))]
         mon = send_frames(ws, 1, 2.0)[0]["monitor"]
-        assert mon["faces"][0]["known"] is False and mon["faces"][0]["similarity"] is None  # NaN -> null
+        assert (
+            mon["faces"][0]["known"] is False and mon["faces"][0]["similarity"] is None
+        )  # NaN -> null
         assert mon["alert"] is not None and mon["gallery"] == 0
 
 
@@ -213,7 +237,9 @@ def test_gallery_reads_encrypted_enrolled(tmp_path):
         save_embedding(folder / f"{pid}.npy", e, key)
 
     client, service, scene = monitor_client(tmp_path, key=key)
-    service.store_embedding("P09", people(1, seed=9)[0]["P01"])  # реєстрація через сервер з ключем – теж у файл
+    service.store_embedding(
+        "P09", people(1, seed=9)[0]["P01"]
+    )  # реєстрація через сервер з ключем – теж у файл
     with client.websocket_connect("/ws/stream") as ws:
         ws.send_text(json.dumps({"cmd": "monitor", "on": True}))
         assert strict_json(ws.receive_text())["monitor"]["ids"] == ["P01", "P02", "P03", "P09"]
@@ -225,7 +251,11 @@ def test_gallery_reads_encrypted_enrolled(tmp_path):
     with client2.websocket_connect("/ws/stream") as ws:
         ws.send_text(json.dumps({"cmd": "monitor", "on": True}))
         mon = strict_json(ws.receive_text())["monitor"]
-        assert mon["ids"] == [] and mon["locked"] == ["P01", "P02", "P03", "P09"] and mon["key_set"] is False
+        assert (
+            mon["ids"] == []
+            and mon["locked"] == ["P01", "P02", "P03", "P09"]
+            and mon["key_set"] is False
+        )
 
 
 def test_enrolled_during_monitoring_is_found(tmp_path):
@@ -243,14 +273,18 @@ def test_enrolled_during_monitoring_is_found(tmp_path):
 def test_monitor_and_verify_session_share_the_stream(tmp_path):
     client, service, scene = monitor_client(tmp_path)
     enroll_actor(service)
-    sid = client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}).json()["id"]
+    sid = client.post(
+        "/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}
+    ).json()["id"]
     with client.websocket_connect("/ws/stream") as ws:
         ws.send_text(json.dumps({"cmd": "attach", "session_id": sid}))
         strict_json(ws.receive_text())
         ws.send_text(json.dumps({"cmd": "monitor", "on": True}))
         assert strict_json(ws.receive_text())["type"] == "error"  # під час сеансу – ні
     # сеанс перервано закриттям з'єднання; перевірка з моніторингу до рішення
-    sid = client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}).json()["id"]
+    sid = client.post(
+        "/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}
+    ).json()["id"]
     replies = run_session(client, sid)
     final = replies[-1]["session"]
     assert final["origin"] == "monitor" and final["state"] == "bona_fide"
@@ -261,4 +295,7 @@ def test_monitor_and_verify_session_share_the_stream(tmp_path):
     done = events[0]["attempts"][-1]
     assert [c["challenge_type"] for c in done] and all(c["performed"] for c in done)
     assert all(len(c["features"]) == 26 for c in done)
-    assert client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "x"}).status_code == 422
+    assert (
+        client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "x"}).status_code
+        == 422
+    )

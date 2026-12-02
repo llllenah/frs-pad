@@ -17,28 +17,28 @@ class FrameData:
     без дзеркального відображення.
     """
 
-    t: float                                 # час кадру, с
-    embedding: np.ndarray | None = None      # L2-нормований ембединг (128 значень)
-    det_score: float = 0.0                   # упевненість детекції обличчя
-    face: np.ndarray | None = None           # (468, 2) точки Face Mesh
-    hand: np.ndarray | None = None           # (21, 2) точки Hands (кисть, найближча до обличчя)
-    hands: list[np.ndarray] | None = None    # усі знайдені кисті (для накладання на відео)
-    size: tuple[int, int] = (1280, 720)      # (ширина, висота) кадру
+    t: float  # час кадру, с
+    embedding: np.ndarray | None = None  # L2-нормований ембединг (128 значень)
+    det_score: float = 0.0  # упевненість детекції обличчя
+    face: np.ndarray | None = None  # (468, 2) точки Face Mesh
+    hand: np.ndarray | None = None  # (21, 2) точки Hands (кисть, найближча до обличчя)
+    hands: list[np.ndarray] | None = None  # усі знайдені кисті (для накладання на відео)
+    size: tuple[int, int] = (1280, 720)  # (ширина, висота) кадру
 
 
 class SessionState(str, Enum):
     """Стани сеансу верифікації (рисунок 3.11)."""
 
-    CREATED = "created"          # Створено
-    REFERENCE = "reference"      # Фіксація еталона
-    GENERATING = "generating"    # Генерування викликів
-    CHALLENGE = "challenge"      # Виконання виклику
-    VERIFYING = "verifying"      # Перевірка виконання
-    FEATURES = "features"        # Обчислення ознак (разом зі збором вікна «після»)
+    CREATED = "created"  # Створено
+    REFERENCE = "reference"  # Фіксація еталона
+    GENERATING = "generating"  # Генерування викликів
+    CHALLENGE = "challenge"  # Виконання виклику
+    VERIFYING = "verifying"  # Перевірка виконання
+    FEATURES = "features"  # Обчислення ознак (разом зі збором вікна «після»)
     CLASSIFYING = "classifying"  # Класифікація
-    BONA_FIDE = "bona_fide"      # Справжнє подання
-    ATTACK = "attack"            # Атака
-    FAILED = "failed"            # Не пройдено
+    BONA_FIDE = "bona_fide"  # Справжнє подання
+    ATTACK = "attack"  # Атака
+    FAILED = "failed"  # Не пройдено
 
     @property
     def is_final(self) -> bool:
@@ -63,8 +63,8 @@ class SessionDecision:
     """Рішення модуля виявлення атак для сеансу."""
 
     session_id: int
-    decision: str                     # bona_fide, attack або failed
-    score: float | None = None        # оцінка атаки в [0; 1]
+    decision: str  # bona_fide, attack або failed
+    score: float | None = None  # оцінка атаки в [0; 1]
     is_attack: bool | None = None
     threshold: float | None = None
     explanation: dict = field(default_factory=dict)

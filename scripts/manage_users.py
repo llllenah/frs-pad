@@ -28,6 +28,7 @@ from pad.cli import setup_console  # noqa: E402
 
 
 def ask_password() -> str:
+    """Пароль, введений двічі без відображення."""
     first = getpass.getpass("Пароль (не менше 8 символів): ")
     if getpass.getpass("Повторіть пароль: ") != first:
         sys.exit("паролі не збігаються")
@@ -35,8 +36,11 @@ def ask_password() -> str:
 
 
 def main() -> int:
+    """Точка входу: керування обліковими записами."""
     setup_console()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("--data", default=os.environ.get("PAD_DATA_DIR", str(ROOT / "data")))
     sub = ap.add_subparsers(dest="cmd", required=True)
     add = sub.add_parser("add", help="новий обліковий запис")
@@ -52,7 +56,7 @@ def main() -> int:
 
     data = Path(args.data)
     store = UserStore(data / "users.json")
-    auth = Auth(store, None, data / "audit.jsonl")   # лише журнал аудиту, токени не видаються
+    auth = Auth(store, None, data / "audit.jsonl")  # лише журнал аудиту, токени не видаються
     try:
         if args.cmd == "list":
             for u in store.list():

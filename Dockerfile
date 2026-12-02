@@ -2,10 +2,13 @@
 # Вебкамеру захоплює браузер, тому контейнеру доступ до камери не потрібен.
 FROM python:3.12-slim
 
+# PAD_ALLOW_INSECURE_LAN=1: у контейнері сервер слухає 0.0.0.0 без TLS, а docker-compose.yml публікує
+# порт лише на 127.0.0.1. Для доступу з мережі задайте PAD_SSL_CERTFILE і PAD_SSL_KEYFILE.
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
     PAD_HOST=0.0.0.0 \
+    PAD_ALLOW_INSECURE_LAN=1 \
     PAD_PORT=8000 \
     PAD_DATA_DIR=/app/data \
     PAD_LOG_DIR=/logs

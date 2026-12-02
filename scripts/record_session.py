@@ -33,8 +33,13 @@ import numpy as np  # noqa: E402
 from pad.app import DemoApp  # noqa: E402
 from pad.cli import add_common_args, load_enrolled, open_source, setup_console  # noqa: E402
 from pad.runtime import build_runtime, load_config  # noqa: E402
-from pad.storage import (KEY_ENV, DatasetKeyError, find_embedding, load_key,  # noqa: E402
-                         save_embedding)
+from pad.storage import (  # noqa: E402
+    KEY_ENV,
+    DatasetKeyError,
+    find_embedding,
+    load_key,
+    save_embedding,
+)
 
 
 def enroll_from_image(pipeline, path: str) -> np.ndarray:
@@ -49,16 +54,23 @@ def enroll_from_image(pipeline, path: str) -> np.ndarray:
 
 
 def main() -> int:
+    """Точка входу: запис сеансів набору даних з камери."""
     setup_console()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     add_common_args(ap)
     ap.add_argument("--participant", required=True, help="псевдонім учасника, наприклад P01")
     ap.add_argument("--consent", action="store_true", help="підтверджую наявність письмової згоди")
-    ap.add_argument("--type", choices=["bona_fide", "attack"], required=True, dest="presentation_type")
+    ap.add_argument(
+        "--type", choices=["bona_fide", "attack"], required=True, dest="presentation_type"
+    )
     ap.add_argument("--tool", default="", help="інструмент підміни: deep_live_cam, deepfacelive")
     ap.add_argument("--target", default="", help="псевдонім цільового обличчя")
     ap.add_argument("--claimed", default=None, help="заявлена особа (псевдонім з data/enrolled)")
-    ap.add_argument("--enroll-image", default=None, help="зареєструвати заявлену особу з фотографії")
+    ap.add_argument(
+        "--enroll-image", default=None, help="зареєструвати заявлену особу з фотографії"
+    )
     ap.add_argument("--lighting", default="normal", help="умови освітлення")
     ap.add_argument("--webcam-model", default="", help="модель вебкамери")
     ap.add_argument("--out", default=str(ROOT / "data" / "recordings"))
@@ -71,9 +83,11 @@ def main() -> int:
     try:
         key = load_key()
     except DatasetKeyError as exc:
-        sys.exit(f"записи зберігаються лише зашифрованими: {exc}\n"
-                 f"новий ключ: python scripts/decrypt_recording.py --new-key, "
-                 f"потім задайте його у {KEY_ENV}")
+        sys.exit(
+            f"записи зберігаються лише зашифрованими: {exc}\n"
+            f"новий ключ: python scripts/decrypt_recording.py --new-key, "
+            f"потім задайте його у {KEY_ENV}"
+        )
 
     cfg = load_config(args.config)
     pipeline, manager = build_runtime(cfg, args.classifier)
@@ -92,18 +106,34 @@ def main() -> int:
         print(f"ембединг {claimed} не знайдено: натисніть E у вікні, щоб зареєструвати обличчя")
 
     metadata = {
-        "participant": args.participant, "consent": True,
+        "participant": args.participant,
+        "consent": True,
         "presentation_type": args.presentation_type,
         "swap_tool": args.tool if args.presentation_type == "attack" else "",
-        "target_face": args.target, "claimed_identity": claimed,
-        "conditions": {"lighting": args.lighting, "webcam": args.webcam_model,
-                       "source": args.video or f"camera:{args.camera}"},
+        "target_face": args.target,
+        "claimed_identity": claimed,
+        "conditions": {
+            "lighting": args.lighting,
+            "webcam": args.webcam_model,
+            "source": args.video or f"camera:{args.camera}",
+        },
     }
     cap, file_fps = open_source(args, cfg)
-    app = DemoApp(cap, pipeline, manager, enrolled=enrolled, person_id=claimed,
-                  headless=args.headless, max_frames=args.max_frames, auto_start=args.auto_start,
-                  file_fps=file_fps, record_dir=Path(args.out), metadata=metadata,
-                  enroll_path=enroll_path, dataset_key=key)
+    app = DemoApp(
+        cap,
+        pipeline,
+        manager,
+        enrolled=enrolled,
+        person_id=claimed,
+        headless=args.headless,
+        max_frames=args.max_frames,
+        auto_start=args.auto_start,
+        file_fps=file_fps,
+        record_dir=Path(args.out),
+        metadata=metadata,
+        enroll_path=enroll_path,
+        dataset_key=key,
+    )
     app.run()
     cap.release()
     return 0

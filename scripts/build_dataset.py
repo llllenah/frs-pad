@@ -20,6 +20,7 @@ from pad.storage import DatasetKeyError, DecryptionError  # noqa: E402
 
 
 def main() -> int:
+    """Точка входу: CSV ознак із записаних сеансів."""
     setup_console()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("root", nargs="?", default=str(ROOT / "data" / "recordings"))

@@ -70,7 +70,7 @@ def load_key_if_set(env: str = KEY_ENV) -> bytes | None:
 def plain_name(path: str | Path) -> str:
     """Ім'я відкритого файлу: session.json.enc -> session.json."""
     name = Path(path).name
-    return name[:-len(SUFFIX)] if name.endswith(SUFFIX) else name
+    return name[: -len(SUFFIX)] if name.endswith(SUFFIX) else name
 
 
 def encrypt_bytes(data: bytes, name: str, key: bytes) -> bytes:
@@ -84,7 +84,7 @@ def decrypt_bytes(blob: bytes, name: str, key: bytes) -> bytes:
     head = len(MAGIC) + NONCE_SIZE
     if len(blob) < head + 16 or not blob.startswith(MAGIC):
         raise DecryptionError("це не зашифрований запис FRS PAD")
-    nonce = blob[len(MAGIC):head]
+    nonce = blob[len(MAGIC) : head]
     try:
         return AESGCM(key).decrypt(nonce, blob[head:], name.encode("utf-8"))
     except InvalidTag as exc:
@@ -119,7 +119,9 @@ def read_encrypted(path: str | Path, key: bytes | None = None) -> bytes:
         raise DecryptionError(f"{path}: {exc}") from exc
 
 
-def read_encrypted_buffer(path: str | Path, key: bytes | None = None, chunk: int = 16 << 20) -> bytearray:
+def read_encrypted_buffer(
+    path: str | Path, key: bytes | None = None, chunk: int = 16 << 20
+) -> bytearray:
     """Вміст великого зашифрованого файлу (відео) у пам'яті, без проміжної копії шифротексту.
 
     Файл читається частинами по chunk байт і розшифровується потоково в заздалегідь
@@ -152,17 +154,21 @@ def read_encrypted_buffer(path: str | Path, key: bytes | None = None, chunk: int
                 part = fh.read(min(chunk, n - pos))
                 if not part:
                     raise DecryptionError(f"{path}: файл обрізано")
-                pos += dec.update_into(part, view[pos:pos + len(part) + 15])
+                pos += dec.update_into(part, view[pos : pos + len(part) + 15])
             dec.finalize()
         except InvalidTag as exc:
-            raise DecryptionError(f"{path}: неправильний ключ або файл пошкоджено чи перейменовано") from exc
+            raise DecryptionError(
+                f"{path}: неправильний ключ або файл пошкоджено чи перейменовано"
+            ) from exc
         finally:
             view.release()
     del buf[pos:]
     return buf
 
 
-def decrypt_file(path: str | Path, out: str | Path | None = None, key: bytes | None = None) -> Path:
+def decrypt_file(
+    path: str | Path, out: str | Path | None = None, key: bytes | None = None
+) -> Path:
     """Розшифровує path (.enc) у файл out (за замовчуванням – поруч, без .enc)."""
     path = Path(path)
     out = Path(out) if out is not None else path.with_name(plain_name(path))

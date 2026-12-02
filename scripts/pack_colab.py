@@ -20,6 +20,7 @@ from pad.cli import setup_console  # noqa: E402
 
 
 def main() -> int:
+    """Точка входу: архів коду і моделей для Google Colab."""
     setup_console()
     out = ROOT / "dist" / "frs-pad-colab.zip"
     out.parent.mkdir(exist_ok=True)

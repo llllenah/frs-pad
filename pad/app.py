@@ -27,10 +27,16 @@ from .ui import DemoView, fmt
 log = logging.getLogger(__name__)
 
 STATE_TEXT = {
-    "created": "створено", "reference": "фіксація еталона", "generating": "генерування викликів",
-    "challenge": "виконання виклику", "verifying": "перевірка виконання",
-    "features": "обчислення ознак", "classifying": "класифікація",
-    "bona_fide": "справжнє подання", "attack": "атака", "failed": "не пройдено",
+    "created": "створено",
+    "reference": "фіксація еталона",
+    "generating": "генерування викликів",
+    "challenge": "виконання виклику",
+    "verifying": "перевірка виконання",
+    "features": "обчислення ознак",
+    "classifying": "класифікація",
+    "bona_fide": "справжнє подання",
+    "attack": "атака",
+    "failed": "не пройдено",
 }
 
 
@@ -40,8 +46,8 @@ class RunStats:
 
     frames: int = 0
     session_frames: int = 0
-    total_ms: list = field(default_factory=list)       # уся обробка кадру (без відображення)
-    pad_ms: list = field(default_factory=list)         # MediaPipe + SessionManager під час сеансу
+    total_ms: list = field(default_factory=list)  # уся обробка кадру (без відображення)
+    pad_ms: list = field(default_factory=list)  # MediaPipe + SessionManager під час сеансу
     stage_ms: dict = field(default_factory=dict)
     decisions: list = field(default_factory=list)
     t_wall0: float = field(default_factory=time.perf_counter)
@@ -57,16 +63,25 @@ class RunStats:
             self.pad_ms.append(timings["landmarks_ms"] + session_ms)
 
     def fps(self, last: int = 30) -> float:
+        """Кадри за секунду за останніми last кадрами."""
         tail = self.total_ms[-last:]
         return 1000.0 / np.mean(tail) if tail else 0.0
 
     def summary(self) -> dict:
+        """Підсумок швидкодії: FPS, час кадру й етапів (середнє, p95, максимум), рішення."""
         wall = time.perf_counter() - self.t_wall0
 
         def stat(v):
             v = np.asarray(v, dtype=float)
-            return {"mean": float(v.mean()), "p95": float(np.percentile(v, 95)),
-                    "max": float(v.max())} if len(v) else None
+            return (
+                {
+                    "mean": float(v.mean()),
+                    "p95": float(np.percentile(v, 95)),
+                    "max": float(v.max()),
+                }
+                if len(v)
+                else None
+            )
 
         return {
             "frames": self.frames,
@@ -83,13 +98,23 @@ class RunStats:
 class DemoApp:
     """Обробляє відеопотік і проводить сеанси верифікації."""
 
-    def __init__(self, cap: cv2.VideoCapture, pipeline: FramePipeline, manager: SessionManager,
-                 enrolled: np.ndarray | None = None, person_id: str = "demo",
-                 headless: bool = False, max_frames: int | None = None,
-                 auto_start: bool = False, file_fps: float | None = None,
-                 record_dir: Path | None = None, metadata: dict | None = None,
-                 enroll_path: Path | None = None, stats_path: Path | None = None,
-                 dataset_key: bytes | None = None):
+    def __init__(
+        self,
+        cap: cv2.VideoCapture,
+        pipeline: FramePipeline,
+        manager: SessionManager,
+        enrolled: np.ndarray | None = None,
+        person_id: str = "demo",
+        headless: bool = False,
+        max_frames: int | None = None,
+        auto_start: bool = False,
+        file_fps: float | None = None,
+        record_dir: Path | None = None,
+        metadata: dict | None = None,
+        enroll_path: Path | None = None,
+        stats_path: Path | None = None,
+        dataset_key: bytes | None = None,
+    ):
         if record_dir is not None and dataset_key is None:
             raise ValueError("для запису набору потрібен ключ шифрування (FR-65)")
         if enroll_path is not None and dataset_key is None:
@@ -125,38 +150,64 @@ class DemoApp:
         self.last_decision = None
         if self.record_dir is not None:
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-            name = f"{self.metadata.get('participant', 'P00')}_{self.metadata.get('presentation_type', 'x')}_{stamp}"
+            participant = self.metadata.get('participant', 'P00')
+            name = f"{participant}_{self.metadata.get('presentation_type', 'x')}_{stamp}"
             self.rec_path = self.record_dir / name
             self.rec_path.mkdir(parents=True, exist_ok=True)
         log.info("сеанс %d розпочато", self.session.id)
 
     def _open_writer(self, frame: np.ndarray, fps: float) -> None:
         h, w = frame.shape[:2]
-        self.writer = cv2.VideoWriter(str(self.rec_path / "video.mp4"),
-                                      cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+        self.writer = cv2.VideoWriter(
+            str(self.rec_path / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h)
+        )
 
     def _finish_session(self) -> None:
         s = self.session
         dec = s.decision.to_dict()
-        t_last_end = max((c["t_end"] for a in dec["explanation"]["attempts"] for c in a
-                          if c.get("t_end") is not None), default=None)
+        t_last_end = max(
+            (
+                c["t_end"]
+                for a in dec["explanation"]["attempts"]
+                for c in a
+                if c.get("t_end") is not None
+            ),
+            default=None,
+        )
         latency = {
-            "decision_compute_ms": s.decision_latency_ms,       # класифікація
-            "final_frame_ms": self._final_frame_ms,             # ознаки + класифікація на останньому кадрі
+            "decision_compute_ms": s.decision_latency_ms,  # класифікація
+            "final_frame_ms": self._final_frame_ms,  # ознаки + класифікація на останньому кадрі
             "after_last_challenge_s": (s.last_t - t_last_end) if t_last_end is not None else None,
         }
         dec["explanation"]["latency"] = latency
         self.last_decision = dec
-        self.stats.decisions.append({"session_id": s.id, "decision": dec["decision"],
-                                     "score": dec["score"], **latency,
-                                     "duration_s": dec["explanation"]["duration_s"]})
-        log.info("сеанс %d: %s, оцінка %s, затримка %s", s.id, dec["decision"],
-                 fmt(dec["score"]), latency)
+        self.stats.decisions.append(
+            {
+                "session_id": s.id,
+                "decision": dec["decision"],
+                "score": dec["score"],
+                **latency,
+                "duration_s": dec["explanation"]["duration_s"],
+            }
+        )
+        log.info(
+            "сеанс %d: %s, оцінка %s, затримка %s",
+            s.id,
+            dec["decision"],
+            fmt(dec["score"]),
+            latency,
+        )
         if self.rec_path is not None:
             self._encrypt_video()
-            record = {"metadata": self.metadata, "settings": self.manager.settings.to_dict(),
-                      "embedder": self.pipeline.embedder.name, "decision": dec}
-            data = json.dumps(record, ensure_ascii=False, indent=1, default=_json_default).encode("utf-8")
+            record = {
+                "metadata": self.metadata,
+                "settings": self.manager.settings.to_dict(),
+                "embedder": self.pipeline.embedder.name,
+                "decision": dec,
+            }
+            data = json.dumps(record, ensure_ascii=False, indent=1, default=_json_default).encode(
+                "utf-8"
+            )
             write_encrypted(self.rec_path / "session.json", data, self.dataset_key)
             log.info("запис збережено (AES-256-GCM): %s", self.rec_path)
             self.rec_path = None
@@ -199,8 +250,11 @@ class DemoApp:
                 idx += 1
                 active = self.session is not None and not self.session.state.is_final
                 data, timings = self.pipeline.process(
-                    frame, t, landmarks=active or self.enroll_frames is not None,
-                    hands=active and self._needs_hands())
+                    frame,
+                    t,
+                    landmarks=active or self.enroll_frames is not None,
+                    hands=active and self._needs_hands(),
+                )
                 session_ms = None
                 if active:
                     if self.rec_path is not None:
@@ -219,7 +273,9 @@ class DemoApp:
 
                 if not self.headless:
                     self.view.draw_landmarks(frame, data, self.pipeline.last_box)
-                    cv2.imshow("FRS PAD demo", self.view.render(frame, self._panel_info(timings, pad_ms)))
+                    cv2.imshow(
+                        "FRS PAD demo", self.view.render(frame, self._panel_info(timings, pad_ms))
+                    )
                     key = cv2.waitKey(1) & 0xFF
                     if key in (ord("q"), 27):
                         break
@@ -229,7 +285,12 @@ class DemoApp:
                         self.enroll_frames = []
                 if self.max_frames and idx >= self.max_frames:
                     break
-                if self.auto_start and self.session is not None and self.session.state.is_final and self.headless:
+                if (
+                    self.auto_start
+                    and self.session is not None
+                    and self.session.state.is_final
+                    and self.headless
+                ):
                     break
         finally:
             self._close_recording()
@@ -238,8 +299,10 @@ class DemoApp:
         summary = self.stats.summary()
         if self.stats_path is not None:
             self.stats_path.parent.mkdir(parents=True, exist_ok=True)
-            self.stats_path.write_text(json.dumps(summary, ensure_ascii=False, indent=2,
-                                                  default=_json_default), encoding="utf-8")
+            self.stats_path.write_text(
+                json.dumps(summary, ensure_ascii=False, indent=2, default=_json_default),
+                encoding="utf-8",
+            )
         return summary
 
     def _needs_hands(self) -> bool:
@@ -275,20 +338,29 @@ class DemoApp:
     def _panel_info(self, timings: dict, pad_ms: float | None) -> dict:
         info = {"metrics": [], "challenges": []}
         st = self.stats
-        info["metrics"].append(f"FPS: {fmt(st.fps(), 1)}   кадр: {fmt(st.total_ms[-1] if st.total_ms else None, 1)} мс")
         info["metrics"].append(
-            f"детекція {fmt(timings['detect_ms'], 1)} мс, ембединг {fmt(timings['embed_ms'], 1)} мс")
+            f"FPS: {fmt(st.fps(), 1)}   "
+            f"кадр: {fmt(st.total_ms[-1] if st.total_ms else None, 1)} мс"
+        )
+        info["metrics"].append(
+            f"детекція {fmt(timings['detect_ms'], 1)} мс, "
+            f"ембединг {fmt(timings['embed_ms'], 1)} мс"
+        )
         if pad_ms is not None:
             info["metrics"].append(f"модуль виявлення атак: {fmt(pad_ms, 1)} мс/кадр")
         if self.last_decision is not None:
             lat = self.last_decision["explanation"].get("latency", {})
-            info["metrics"].append(f"затримка рішення: {fmt(lat.get('decision_compute_ms'), 2)} мс "
-                                   f"(після виклику {fmt(lat.get('after_last_challenge_s'), 2)} с)")
+            info["metrics"].append(
+                f"затримка рішення: {fmt(lat.get('decision_compute_ms'), 2)} мс "
+                f"(після виклику {fmt(lat.get('after_last_challenge_s'), 2)} с)"
+            )
         if self.enrolled is None:
             info["metrics"].append("обличчя не зареєстровано (E): s_enr = s_ref")
         if self.enroll_frames is not None:
-            info["status"] = {"instruction": "Реєстрація обличчя: дивіться в камеру",
-                              "progress": len(self.enroll_frames) / 30}
+            info["status"] = {
+                "instruction": "Реєстрація обличчя: дивіться в камеру",
+                "progress": len(self.enroll_frames) / 30,
+            }
         s = self.session
         if s is None:
             return info
@@ -298,8 +370,11 @@ class DemoApp:
         t, s_ref, s_enr = s.series_arrays()
         t0 = s.t_started or 0.0
         info["series"] = {"t": t - t0, "s_ref": s_ref, "s_enr": s_enr}
-        info["spans"] = [(c.t_start - t0, (c.t_end or s.last_t) - t0) for c in s.challenges
-                         if c.t_start is not None]
+        info["spans"] = [
+            (c.t_start - t0, (c.t_end or s.last_t) - t0)
+            for c in s.challenges
+            if c.t_start is not None
+        ]
         for i, c in enumerate(s.challenges):
             mark = "+" if c.performed_at is not None else ("×" if c.t_end is not None else "…")
             score = f"  p = {fmt(c.score)}" if c.score is not None else ""

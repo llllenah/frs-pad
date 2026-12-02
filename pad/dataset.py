@@ -20,8 +20,17 @@ import numpy as np
 from .features import FEATURE_NAMES, DriftFeatureExtractor, InsufficientDataError
 from .storage import SUFFIX, read_json
 
-META_COLUMNS = ["subject", "session_uid", "label", "pai_species", "target", "challenge_type", "order", "attempt",
-                "decided"]
+META_COLUMNS = [
+    "subject",
+    "session_uid",
+    "label",
+    "pai_species",
+    "target",
+    "challenge_type",
+    "order",
+    "attempt",
+    "decided",
+]
 
 
 def write_csv(rows: list[dict], path: str | Path) -> None:
@@ -59,19 +68,23 @@ def to_arrays(rows: list[dict]) -> dict[str, np.ndarray]:
         "species": np.array([r.get("pai_species") or "" for r in rows]),
         "target": np.array([r.get("target") or "" for r in rows]),
         "challenge_type": np.array([r["challenge_type"] for r in rows]),
-        "decided": np.array([1 if r.get("decided") is None else int(r["decided"]) for r in rows], dtype=int),
+        "decided": np.array(
+            [1 if r.get("decided") is None else int(r["decided"]) for r in rows], dtype=int
+        ),
     }
 
 
-def rows_from_recording(path: str | Path, extractor: DriftFeatureExtractor | None = None,
-                        key: bytes | None = None) -> list[dict]:
-    """Рядки набору з одного файлу session.json або session.json.enc, записаного record_session.py."""
+def rows_from_recording(
+    path: str | Path, extractor: DriftFeatureExtractor | None = None, key: bytes | None = None
+) -> list[dict]:
+    """Рядки набору з одного session.json або session.json.enc, записаного record_session.py."""
     rec = read_json(path, key)
     meta, dec = rec["metadata"], rec["decision"]
     expl = dec["explanation"]
     st = rec.get("settings", {})
-    extractor = extractor or DriftFeatureExtractor(st.get("before_s", 1.0), st.get("after_s", 1.5),
-                                                   st.get("recovery_ratio", 0.9))
+    extractor = extractor or DriftFeatureExtractor(
+        st.get("before_s", 1.0), st.get("after_s", 1.5), st.get("recovery_ratio", 0.9)
+    )
     t0 = expl.get("t0") or 0.0
     ser = expl["series"]
     t = np.array(ser["t"], dtype=float)
@@ -93,15 +106,25 @@ def rows_from_recording(path: str | Path, extractor: DriftFeatureExtractor | Non
             if not ch.get("performed") or ch.get("t_start") is None or ch.get("t_end") is None:
                 continue
             try:
-                fv = extractor.extract_series(t, s_ref, s_enr, ch["t_start"] - t0, ch["t_end"] - t0)
+                fv = extractor.extract_series(
+                    t, s_ref, s_enr, ch["t_start"] - t0, ch["t_end"] - t0
+                )
             except InsufficientDataError:
                 continue
-            rows.append({"subject": meta["participant"], "session_uid": uid, "label": label,
-                         "pai_species": meta.get("swap_tool", "") if label else "",
-                         "target": meta.get("target_face", "") if label else "",
-                         "challenge_type": ch["challenge_type"], "order": order, "attempt": attempt,
-                         "decided": int(passed and complete and attempt == len(attempts)),
-                         **dict(zip(FEATURE_NAMES, map(float, fv.values)))})
+            rows.append(
+                {
+                    "subject": meta["participant"],
+                    "session_uid": uid,
+                    "label": label,
+                    "pai_species": meta.get("swap_tool", "") if label else "",
+                    "target": meta.get("target_face", "") if label else "",
+                    "challenge_type": ch["challenge_type"],
+                    "order": order,
+                    "attempt": attempt,
+                    "decided": int(passed and complete and attempt == len(attempts)),
+                    **dict(zip(FEATURE_NAMES, map(float, fv.values))),
+                }
+            )
     return rows
 
 

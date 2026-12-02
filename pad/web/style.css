@@ -691,8 +691,9 @@ input[aria-invalid="true"] { border-color: var(--red); }
 .empty-state > div:not(.row) { font-size: 15.5px; }
 .empty-state .row { margin-top: 4px; }
 .placeholder .btn.primary-light { background: #fff; color: #000; border-color: #fff; }
-.placeholder .btn.ghost { background: transparent; color: #fff; border-color: #888; }
-.placeholder .btn.ghost:hover { background: rgba(255,255,255,.12); }
+.placeholder .btn.ghost, .videobar .btn.ghost { background: transparent; color: #fff; border-color: #888; }
+.placeholder .btn.ghost:hover, .videobar .btn.ghost:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+.videobar .btn.ghost:focus-visible { outline-color: #fff; }
 .m-legend {
   display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 20px; font-size: 14px;
   border-top: 1px solid var(--line); background: #fff;

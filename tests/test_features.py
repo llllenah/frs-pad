@@ -3,8 +3,13 @@
 import numpy as np
 import pytest
 
-from pad.features import (FEATURE_NAMES, DriftFeatureExtractor, InsufficientDataError,
-                          l2_normalize, reference_embedding)
+from pad.features import (
+    FEATURE_NAMES,
+    DriftFeatureExtractor,
+    InsufficientDataError,
+    l2_normalize,
+    reference_embedding,
+)
 from pad.synthetic import embedding_with_similarity
 
 FPS = 30.0

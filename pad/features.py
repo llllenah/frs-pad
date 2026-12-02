@@ -36,13 +36,16 @@ def l2_normalize(v: np.ndarray) -> np.ndarray:
     return v / max(float(np.linalg.norm(v)), 1e-12)
 
 
-def reference_embedding(embeddings: list[np.ndarray], scores: list[float],
-                        min_score: float = 0.9) -> np.ndarray | None:
+def reference_embedding(
+    embeddings: list[np.ndarray], scores: list[float], min_score: float = 0.9
+) -> np.ndarray | None:
     """Еталонний ембединг – нормований середній вектор, формула (3.1).
 
     Використовуються лише кадри з упевненістю детекції не менше min_score.
     """
-    good = [l2_normalize(e) for e, s in zip(embeddings, scores) if e is not None and s >= min_score]
+    good = [
+        l2_normalize(e) for e, s in zip(embeddings, scores) if e is not None and s >= min_score
+    ]
     if not good:
         return None
     return l2_normalize(np.sum(good, axis=0))
@@ -51,8 +54,13 @@ def reference_embedding(embeddings: list[np.ndarray], scores: list[float],
 class DriftFeatureExtractor:
     """Обчислює 26 ознак дрейфу ембединга для одного виклику."""
 
-    def __init__(self, before_s: float = 1.0, after_s: float = 1.5,
-                 recovery_ratio: float = 0.9, min_samples: int = 2):
+    def __init__(
+        self,
+        before_s: float = 1.0,
+        after_s: float = 1.5,
+        recovery_ratio: float = 0.9,
+        min_samples: int = 2,
+    ):
         self.before_s = before_s
         self.after_s = after_s
         self.recovery_ratio = recovery_ratio
@@ -73,7 +81,12 @@ class DriftFeatureExtractor:
         if len(s) == 0:
             raise InsufficientDataError("порожнє вікно")
         jump = float(np.max(np.abs(np.diff(s)))) if len(s) > 1 else 0.0
-        return {"min": float(s.min()), "mean": float(s.mean()), "var": float(s.var()), "jump": jump}
+        return {
+            "min": float(s.min()),
+            "mean": float(s.mean()),
+            "var": float(s.var()),
+            "jump": jump,
+        }
 
     def recovery_time(self, t: np.ndarray, s: np.ndarray, t_end: float, s_before: float) -> float:
         """Час відновлення t_rec = min{t >= t_end : s(t) >= 0,9 · s_до} – t_end, формула (3.4).

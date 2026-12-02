@@ -58,9 +58,16 @@ def validate_annotation(ann: dict) -> None:
         prev = ref[1]
         for ch in s.get("challenges") or []:
             if ch.get("challenge_type") not in CHALLENGE_TYPES:
-                raise AnnotationError(f"сеанс {i}: невідомий тип виклику {ch.get('challenge_type')}")
-            if ch["challenge_type"] == "turn_head" and ch.get("direction") not in ("left", "right"):
-                raise AnnotationError(f"сеанс {i}: для turn_head потрібен direction left або right")
+                raise AnnotationError(
+                    f"сеанс {i}: невідомий тип виклику {ch.get('challenge_type')}"
+                )
+            if ch["challenge_type"] == "turn_head" and ch.get("direction") not in (
+                "left",
+                "right",
+            ):
+                raise AnnotationError(
+                    f"сеанс {i}: для turn_head потрібен direction left або right"
+                )
             if not (prev - 1e-6 <= ch["t_start"] < ch["t_end"]):
                 raise AnnotationError(f"сеанс {i}: часові мітки викликів не впорядковані")
             prev = ch["t_end"]
@@ -68,9 +75,11 @@ def validate_annotation(ann: dict) -> None:
 
 def challenge_from_annotation(ch: dict, settings: PadSettings) -> Challenge:
     """Виклик з параметрами settings і типом (напрямком) з анотації."""
-    common = {"duration_s": ch["t_end"] - ch["t_start"],
-              "consecutive_frames": settings.consecutive_frames,
-              "face_hold_s": settings.face_hold_s}
+    common = {
+        "duration_s": ch["t_end"] - ch["t_start"],
+        "consecutive_frames": settings.consecutive_frames,
+        "face_hold_s": settings.face_hold_s,
+    }
     kind = ch["challenge_type"]
     if kind.startswith("cover_"):
         return OcclusionChallenge(kind.removeprefix("cover_"), settings.min_coverage, **common)
@@ -88,19 +97,28 @@ class VideoFrames:
     size: tuple[int, int] = (0, 0)
 
     def between(self, t0: float, t1: float) -> list[FrameData]:
+        """Кадри з мітками часу від t0 до t1 включно."""
         return [f for f in self.frames if t0 <= f.t <= t1]
 
 
 def _needs_hands(t: float, ann: dict) -> bool:
     for s in ann["sessions"]:
         for ch in s.get("challenges") or []:
-            if ch["challenge_type"] in HAND_TYPES and ch["t_start"] - 0.5 <= t <= ch["t_end"] + 0.5:
+            if (
+                ch["challenge_type"] in HAND_TYPES
+                and ch["t_start"] - 0.5 <= t <= ch["t_end"] + 0.5
+            ):
                 return True
     return False
 
 
-def run_pipeline(video: str | Path, pipeline: FramePipeline, ann: dict | None = None,
-                 progress=None, times: list[float] | None = None) -> VideoFrames:
+def run_pipeline(
+    video: str | Path,
+    pipeline: FramePipeline,
+    ann: dict | None = None,
+    progress=None,
+    times: list[float] | None = None,
+) -> VideoFrames:
     """Проганяє всі кадри відео через конвеєр; час кадру – мітка часу кадру у файлі.
 
     times – мітки часу кадрів оригіналу (файл .times.json від generate_attacks.py);
@@ -154,15 +172,18 @@ def face_ratio(vf: VideoFrames, ann: dict) -> float:
     Вікна викликів не враховуються: під час перекриття обличчя закрите навмисно, а під час
     повороту голови на 30° і більше детектор може втрачати обличчя в профіль.
     """
-    covered = [(ch["t_start"], ch["t_end"]) for s in ann["sessions"] for ch in s.get("challenges") or []]
+    covered = [
+        (ch["t_start"], ch["t_end"]) for s in ann["sessions"] for ch in s.get("challenges") or []
+    ]
     frames = [f for f in vf.frames if not any(a <= f.t <= b for a, b in covered)]
     if not frames:
         return 0.0
     return sum(1 for f in frames if f.embedding is not None and f.det_score > 0) / len(frames)
 
 
-def session_records(vf: VideoFrames, ann: dict, settings: PadSettings, enrolled: np.ndarray | None,
-                    metadata: dict) -> list[dict]:
+def session_records(
+    vf: VideoFrames, ann: dict, settings: PadSettings, enrolled: np.ndarray | None, metadata: dict
+) -> list[dict]:
     """Записи у форматі session.json живого сеансу – по одному на сеанс анотації."""
     from .verifier import ChallengeVerifier
 
@@ -174,8 +195,11 @@ def session_records(vf: VideoFrames, ann: dict, settings: PadSettings, enrolled:
         chs = sess.get("challenges") or []
         t_last = (chs[-1]["t_end"] if chs else r1) + settings.after_s
         ref_frames = vf.between(r0, r1)
-        reference = reference_embedding([f.embedding for f in ref_frames], [f.det_score for f in ref_frames],
-                                        settings.min_det_score)
+        reference = reference_embedding(
+            [f.embedding for f in ref_frames],
+            [f.det_score for f in ref_frames],
+            settings.min_det_score,
+        )
         series_frames = vf.between(r0, t_last)
         t = np.array([f.t for f in series_frames], dtype=float)
         enr = enrolled if enrolled is not None else reference
@@ -192,18 +216,30 @@ def session_records(vf: VideoFrames, ann: dict, settings: PadSettings, enrolled:
             c.t_start, c.t_end = ch["t_start"], ch["t_end"]
             summaries.append(c.summary())
         t0 = r0
-        records.append({
-            "metadata": {**copy.deepcopy(metadata), "session_index": idx},
-            "settings": settings.to_dict(),
-            "decision": {"decision": "offline", "score": None, "explanation": {
-                "claimed_person_id": metadata.get("claimed_identity"),
-                "attempts": [summaries],
-                "reference_found": reference is not None,
-                "t0": t0,
-                "series": {"t": [round(float(v), 4) for v in t - t0],
-                           "s_ref": [round(float(v), 4) if np.isfinite(v) else None for v in s_ref],
-                           "s_enr": [round(float(v), 4) if np.isfinite(v) else None for v in s_enr]},
-            }},
-        })
+        records.append(
+            {
+                "metadata": {**copy.deepcopy(metadata), "session_index": idx},
+                "settings": settings.to_dict(),
+                "decision": {
+                    "decision": "offline",
+                    "score": None,
+                    "explanation": {
+                        "claimed_person_id": metadata.get("claimed_identity"),
+                        "attempts": [summaries],
+                        "reference_found": reference is not None,
+                        "t0": t0,
+                        "series": {
+                            "t": [round(float(v), 4) for v in t - t0],
+                            "s_ref": [
+                                round(float(v), 4) if np.isfinite(v) else None for v in s_ref
+                            ],
+                            "s_enr": [
+                                round(float(v), 4) if np.isfinite(v) else None for v in s_enr
+                            ],
+                        },
+                    },
+                },
+            }
+        )
     verifier.close()
     return records

@@ -10,6 +10,7 @@ import sys
 import cv2
 import numpy as np
 
+from .logs import env_log_level, warn_unknown_level
 from .storage import DatasetKeyError, DecryptionError, load_embedding
 
 
@@ -18,8 +19,9 @@ def setup_console() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8", errors="replace")
-    logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    level, unknown = env_log_level()
+    logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    warn_unknown_level(unknown)
     os.environ.setdefault("GLOG_minloglevel", "2")  # менше службових повідомлень MediaPipe
     os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")
 
@@ -73,7 +75,9 @@ def add_common_args(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--width", type=int, default=None)
     ap.add_argument("--height", type=int, default=None)
     ap.add_argument("--classifier", default=None, help="файл моделі .json або .onnx")
-    ap.add_argument("--enrolled", default=None, help="ембединг заявленої особи (.npy.enc або .npy)")
+    ap.add_argument(
+        "--enrolled", default=None, help="ембединг заявленої особи (.npy.enc або .npy)"
+    )
     ap.add_argument("--headless", action="store_true", help="без вікна (для вимірювань)")
     ap.add_argument("--auto-start", action="store_true", help="почати сеанс з першого кадру")
     ap.add_argument("--max-frames", type=int, default=None)

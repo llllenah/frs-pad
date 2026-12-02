@@ -24,8 +24,16 @@ E_RIGHT = np.eye(128, dtype=np.float32)[1]
 
 
 def face_box(x, y, w, h, score=0.99) -> FaceBox:
-    five = np.array([[x + 0.3 * w, y + 0.4 * h], [x + 0.7 * w, y + 0.4 * h], [x + 0.5 * w, y + 0.6 * h],
-                     [x + 0.35 * w, y + 0.8 * h], [x + 0.65 * w, y + 0.8 * h]], dtype=np.float32)
+    five = np.array(
+        [
+            [x + 0.3 * w, y + 0.4 * h],
+            [x + 0.7 * w, y + 0.4 * h],
+            [x + 0.5 * w, y + 0.6 * h],
+            [x + 0.35 * w, y + 0.8 * h],
+            [x + 0.65 * w, y + 0.8 * h],
+        ],
+        dtype=np.float32,
+    )
     return FaceBox(np.array([x, y, w, h], dtype=float), five, score)
 
 
@@ -37,8 +45,11 @@ class NoMesh(ChallengeVerifier):
 def two_people_pipeline():
     """Ліва половина кадру світла (особа A), права темна (особа B, обличчя більше)."""
     det = type("Det", (), {"faces": [], "detect": lambda self, frame: list(self.faces)})()
-    emb = type("Emb", (), {"input_size": 112,
-                           "embed": lambda self, img: E_LEFT if img.mean() > 100 else E_RIGHT})()
+    emb = type(
+        "Emb",
+        (),
+        {"input_size": 112, "embed": lambda self, img: E_LEFT if img.mean() > 100 else E_RIGHT},
+    )()
     pipeline = FramePipeline(det, emb, NoMesh(), min_det_score=0.9)
     frame = np.zeros((720, 1280, 3), np.uint8)
     frame[:, :640] = 200
@@ -54,22 +65,22 @@ def test_session_follows_claimed_person_not_the_largest_face():
     pipeline, det, frame = two_people_pipeline()
     det.faces = [A, B]
     data, _ = pipeline.process(frame, 0.0)
-    assert pipeline.last_box is B                         # без сеансу – найбільше обличчя
+    assert pipeline.last_box is B  # без сеансу – найбільше обличчя
     data, _ = pipeline.process(frame, 0.1, target=E_LEFT)
     assert pipeline.last_box is A and np.allclose(data.embedding, E_LEFT)
-    assert len(pipeline.last_faces) == 2                  # обидва обличчя з ембедингами для підписів
+    assert len(pipeline.last_faces) == 2  # обидва обличчя з ембедингами для підписів
 
 
 def test_covered_face_does_not_switch_to_neighbour():
     pipeline, det, frame = two_people_pipeline()
     det.faces = [A, B]
     pipeline.process(frame, 0.0, target=E_LEFT)
-    det.faces = [B]                                       # обличчя A закрите рукою, детектор його не бачить
+    det.faces = [B]  # обличчя A закрите рукою, детектор його не бачить
     data, _ = pipeline.process(frame, 0.1, target=E_LEFT)
     assert pipeline.last_box is None
-    assert np.allclose(data.embedding, E_LEFT)            # останні відомі точки A, а не обличчя B
+    assert np.allclose(data.embedding, E_LEFT)  # останні відомі точки A, а не обличчя B
     moved = face_box(160, 205, 200, 240)
-    det.faces = [moved, B]                                # A знову видно, трохи зсунулася
+    det.faces = [moved, B]  # A знову видно, трохи зсунулася
     pipeline.process(frame, 0.2, target=E_LEFT)
     assert pipeline.last_box is moved
 
@@ -79,7 +90,7 @@ def test_face_mesh_of_claimed_person():
     right = np.full((468, 2), (950.0, 330.0), np.float32)
     assert ChallengeVerifier.nearest_face([right, left], A.bbox) is left
     assert ChallengeVerifier.nearest_face([right, left], B.bbox) is right
-    assert ChallengeVerifier.nearest_face([right, left], None) is right   # без рамки – як раніше
+    assert ChallengeVerifier.nearest_face([right, left], None) is right  # без рамки – як раніше
     assert ChallengeVerifier.nearest_face([], A.bbox) is None
 
 
@@ -92,7 +103,9 @@ def test_camera_enroll_skips_frames_with_several_faces(tmp_path):
         for i in range(ENROLL_FRAMES + 3):
             ws.send_bytes(frame_message(i / FPS))
             reply = strict_json(ws.receive_text())
-            assert reply["enroll"]["done"] is False and "кілька облич" in reply["enroll"]["warning"]
+            assert (
+                reply["enroll"]["done"] is False and "кілька облич" in reply["enroll"]["warning"]
+            )
         assert "P07" not in service.memory_enrolled
         service.pipeline.last_faces = []
         for i in range(ENROLL_FRAMES):

@@ -14,6 +14,7 @@ SIZE = (1280, 720)
 
 # ----- геометрія -----
 
+
 def test_hull_and_area_of_square():
     pts = np.array([[0, 0], [2, 0], [2, 2], [0, 2], [1, 1]], float)
     hull = convex_hull(pts)
@@ -30,6 +31,7 @@ def test_clip_two_squares():
 
 
 # ----- частка перекриття, формула (3.3) -----
+
 
 def test_coverage_without_hand_is_zero(verifier):
     assert verifier.coverage(synthetic_face(), None) == 0.0
@@ -64,7 +66,9 @@ def test_half_coverage_counts_palm_on_one_half(verifier):
     nose = face[1]
     xs = face[:, 0]
     width = xs.max() - xs.min()
-    hand = synthetic_hand((nose[0] + 0.3 * width, nose[1]), 0.45 * width, 0.9 * (face[:, 1].max() - face[:, 1].min()))
+    hand = synthetic_hand(
+        (nose[0] + 0.3 * width, nose[1]), 0.45 * width, 0.9 * (face[:, 1].max() - face[:, 1].min())
+    )
     info = verifier.coverage_info(face, hand)
     assert info["coverage"] < 0.4
     assert info["side"] == "left" and info["half_left"] >= 0.4
@@ -129,6 +133,7 @@ def test_occlusion_uses_last_face_when_face_is_lost(verifier):
 
 # ----- поворот голови, solvePnP за 6 точками -----
 
+
 @pytest.mark.parametrize("yaw", [-45, -30, -10, 0, 10, 30, 45])
 def test_head_pose_recovers_yaw(verifier, yaw):
     est = verifier.head_pose(synthetic_face(yaw=yaw), SIZE)
@@ -148,10 +153,16 @@ def test_head_pose_with_landmark_noise(verifier):
         assert verifier.head_pose(face, SIZE)[0] == pytest.approx(yaw, abs=4.0)
 
 
-@pytest.mark.parametrize("direction,yaw,expected", [
-    ("left", 35, True), ("left", 25, False), ("left", -35, False),
-    ("right", -35, True), ("right", 35, False),
-])
+@pytest.mark.parametrize(
+    "direction,yaw,expected",
+    [
+        ("left", 35, True),
+        ("left", 25, False),
+        ("left", -35, False),
+        ("right", -35, True),
+        ("right", 35, False),
+    ],
+)
 def test_head_turn_challenge(verifier, direction, yaw, expected):
     ch = HeadTurnChallenge(direction)
     for i in range(6):
@@ -160,6 +171,7 @@ def test_head_turn_challenge(verifier, direction, yaw, expected):
 
 
 # ----- проведення рукою -----
+
 
 def _swipe(verifier, offsets):
     face = synthetic_face()
@@ -188,7 +200,9 @@ def test_hand_offset_sign(verifier):
     face = synthetic_face()
     fw = float(np.linalg.norm(face[454] - face[234]))
     hand = synthetic_hand((face[1, 0] + 0.5 * fw, face[1, 1]), 0.5 * fw, 0.8 * fw)
-    assert verifier.hand_offset(face, hand) == pytest.approx(0.5, abs=0.02)  # ліва сторона користувача
+    assert verifier.hand_offset(face, hand) == pytest.approx(
+        0.5, abs=0.02
+    )  # ліва сторона користувача
 
 
 def test_mouth_cover_measured_against_lower_part(verifier):
@@ -209,12 +223,13 @@ def test_head_turn_continues_when_profile_face_is_lost(verifier):
             ch.add_frame(FrameData(t=i / 30, face=f, size=SIZE), verifier)
         return ch.is_performed(verifier)
 
-    assert run(3, 4, 2)          # 3 + 2 кадри з кутом, між ними профіль без точок – серія не перервана
-    assert not run(1, 6)         # один кадр з кутом і вихід з кадру виклик не зараховують
+    assert run(3, 4, 2)  # 3 + 2 кадри з кутом, між ними профіль без точок – серія не перервана
+    assert not run(1, 6)  # один кадр з кутом і вихід з кадру виклик не зараховують
     assert not run(0, 8)
 
 
 # ----- дві кисті в кадрі -----
+
 
 def test_closest_hand_of_two(verifier):
     face = synthetic_face()
@@ -238,7 +253,9 @@ def test_pipeline_keeps_both_hands_for_overlay():
             return face, ([far, near_hand] if hands else [])
 
     det = type("Det", (), {"detect": lambda self, frame: []})()
-    emb = type("Emb", (), {"input_size": 112, "embed": lambda self, img: np.ones(128, np.float32)})()
+    emb = type(
+        "Emb", (), {"input_size": 112, "embed": lambda self, img: np.ones(128, np.float32)}
+    )()
     pipeline = FramePipeline(det, emb, TwoHands())
     frame = np.zeros((720, 1280, 3), np.uint8)
     data, _ = pipeline.process(frame, 0.0)

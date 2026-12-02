@@ -32,12 +32,15 @@ class GoogleLoginDenied(Exception):
 
 @dataclass(frozen=True)
 class GoogleLogin:
+    """Параметри входу через Google OpenID Connect."""
+
     client_id: str
     client_secret: str = field(repr=False)
     redirect_uri: str
 
     @classmethod
     def from_env(cls) -> GoogleLogin | None:
+        """Налаштування зі змінних GOOGLE_*; None, якщо вхід через Google не задано."""
         names = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_REDIRECT_URI")
         values = [os.environ.get(name, "").strip() for name in names]
         if not any(values):
@@ -45,46 +48,97 @@ class GoogleLogin:
         try:
             url = urlsplit(values[2])
             local_http = url.scheme == "http" and url.hostname in {"localhost", "127.0.0.1", "::1"}
-            if (all(values) and url.hostname and url.port != 0 and (url.scheme == "https" or local_http)
-                    and url.path == CALLBACK_PATH and not (url.username or url.password or url.query or url.fragment)):
+            if (
+                all(values)
+                and url.hostname
+                and url.port != 0
+                and (url.scheme == "https" or local_http)
+                and url.path == CALLBACK_PATH
+                and not (url.username or url.password or url.query or url.fragment)
+            ):
                 return cls(*values)
         except ValueError:
             pass
-        log.warning("вхід через Google вимкнено: перевірте налаштування OAuth у змінних середовища")
+        log.warning(
+            "вхід через Google вимкнено: перевірте налаштування OAuth у змінних середовища"
+        )
         return None
 
     def start(self, secret: str) -> tuple[str, str]:
+        """Адреса переходу до Google і підписаний cookie зі state, nonce і PKCE."""
         state, nonce, verifier = (secrets.token_urlsafe(32) for _ in range(3))
-        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=")
-        query = urlencode({"client_id": self.client_id, "redirect_uri": self.redirect_uri,
-                           "response_type": "code", "scope": "openid email", "state": state, "nonce": nonce,
-                           "code_challenge": challenge.decode(), "code_challenge_method": "S256"})
-        cookie = jwt.encode({"state": state, "nonce": nonce, "verifier": verifier, "aud": FLOW_AUDIENCE,
-                             "exp": int(time.time()) + FLOW_TTL_S}, secret, algorithm="HS256")
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(
+            b"="
+        )
+        query = urlencode(
+            {
+                "client_id": self.client_id,
+                "redirect_uri": self.redirect_uri,
+                "response_type": "code",
+                "scope": "openid email",
+                "state": state,
+                "nonce": nonce,
+                "code_challenge": challenge.decode(),
+                "code_challenge_method": "S256",
+            }
+        )
+        cookie = jwt.encode(
+            {
+                "state": state,
+                "nonce": nonce,
+                "verifier": verifier,
+                "aud": FLOW_AUDIENCE,
+                "exp": int(time.time()) + FLOW_TTL_S,
+            },
+            secret,
+            algorithm="HS256",
+        )
         return f"{AUTHORIZE_URL}?{query}", cookie
 
     def complete(self, cookie: str, state: str, code: str, secret: str) -> tuple[str, str]:
+        """Обмінює код на ID-токен і повертає перевірені адресу пошти та sub."""
         try:
-            flow = jwt.decode(cookie, secret, algorithms=["HS256"], audience=FLOW_AUDIENCE,
-                              options={"require": ["exp", "state", "nonce", "verifier"]})
+            flow = jwt.decode(
+                cookie,
+                secret,
+                algorithms=["HS256"],
+                audience=FLOW_AUDIENCE,
+                options={"require": ["exp", "state", "nonce", "verifier"]},
+            )
             if not secrets.compare_digest(state.encode(), flow["state"].encode()):
                 raise GoogleLoginDenied
             with self._client() as client:
-                response = client.post(TOKEN_URL, data={"code": code, "client_id": self.client_id,
-                                                        "client_secret": self.client_secret,
-                                                        "redirect_uri": self.redirect_uri,
-                                                        "grant_type": "authorization_code",
-                                                        "code_verifier": flow["verifier"]})
+                response = client.post(
+                    TOKEN_URL,
+                    data={
+                        "code": code,
+                        "client_id": self.client_id,
+                        "client_secret": self.client_secret,
+                        "redirect_uri": self.redirect_uri,
+                        "grant_type": "authorization_code",
+                        "code_verifier": flow["verifier"],
+                    },
+                )
                 response.raise_for_status()
                 claims = self._verify_id_token(client, response.json()["id_token"])
             nonce = claims["nonce"]
-            if not isinstance(nonce, str) or not secrets.compare_digest(nonce.encode(), flow["nonce"].encode()):
+            if not isinstance(nonce, str) or not secrets.compare_digest(
+                nonce.encode(), flow["nonce"].encode()
+            ):
                 raise GoogleLoginDenied
             email, subject = claims["email"], claims["sub"]
             hosted_domain = claims.get("hd")
-            if (claims.get("email_verified") is not True or not isinstance(email, str)
-                    or not (email.lower().endswith("@gmail.com") or (isinstance(hosted_domain, str) and hosted_domain))
-                    or not isinstance(subject, str) or not subject or len(subject) > 255):
+            if (
+                claims.get("email_verified") is not True
+                or not isinstance(email, str)
+                or not (
+                    email.lower().endswith("@gmail.com")
+                    or (isinstance(hosted_domain, str) and hosted_domain)
+                )
+                or not isinstance(subject, str)
+                or not subject
+                or len(subject) > 255
+            ):
                 raise GoogleLoginDenied
             return email, subject
         except (ValueError, KeyError, TypeError, jwt.PyJWTError) as exc:
@@ -103,13 +157,24 @@ class GoogleLogin:
             raise GoogleLoginDenied
         response = client.get(JWKS_URL)
         response.raise_for_status()
-        key = next((entry for entry in response.json()["keys"] if entry.get("kid") == header["kid"]), None)
+        key = next(
+            (entry for entry in response.json()["keys"] if entry.get("kid") == header["kid"]), None
+        )
         if key is None:
             raise GoogleLoginDenied
-        claims = jwt.decode(token, jwt.PyJWK.from_dict(key, algorithm="RS256").key, algorithms=["RS256"],
-                            audience=self.client_id, options={"strict_aud": True, "require": [
-                                "iss", "aud", "sub", "exp", "iat", "nonce", "email", "email_verified"
-                            ]})
-        if claims["iss"] not in GOOGLE_ISSUERS or claims.get("azp", self.client_id) != self.client_id:
+        claims = jwt.decode(
+            token,
+            jwt.PyJWK.from_dict(key, algorithm="RS256").key,
+            algorithms=["RS256"],
+            audience=self.client_id,
+            options={
+                "strict_aud": True,
+                "require": ["iss", "aud", "sub", "exp", "iat", "nonce", "email", "email_verified"],
+            },
+        )
+        if (
+            claims["iss"] not in GOOGLE_ISSUERS
+            or claims.get("azp", self.client_id) != self.client_id
+        ):
             raise GoogleLoginDenied
         return claims

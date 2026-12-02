@@ -20,14 +20,26 @@ from .features import l2_normalize
 log = logging.getLogger(__name__)
 
 #: Еталонні положення 5 точок (очі, ніс, кутики рота) на обличчі 112 × 112 (ArcFace).
-ARCFACE_TEMPLATE = np.array([[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366],
-                             [41.5493, 92.3655], [70.7299, 92.2041]], dtype=np.float32)
+ARCFACE_TEMPLATE = np.array(
+    [
+        [38.2946, 51.6963],
+        [73.5318, 51.5014],
+        [56.0252, 71.7366],
+        [41.5493, 92.3655],
+        [70.7299, 92.2041],
+    ],
+    dtype=np.float32,
+)
 
 #: Профілі попередньої обробки: середнє і масштаб (за каналами RGB), порядок каналів.
 #: MobileFaceNet (foamliu) навчена з нормалізацією ImageNet, як у torchvision.
 PROFILES = {
     "sface": {"mean": 0.0, "std": 1.0, "rgb": True},
-    "mobilefacenet": {"mean": [123.675, 116.28, 103.53], "std": [58.395, 57.12, 57.375], "rgb": True},
+    "mobilefacenet": {
+        "mean": [123.675, 116.28, 103.53],
+        "std": [58.395, 57.12, 57.375],
+        "rgb": True,
+    },
 }
 
 
@@ -69,8 +81,13 @@ class FaceEmbedder(ABC):
 class OnnxFaceEmbedder(FaceEmbedder):
     """Ембединг засобами ONNX Runtime (MobileFaceNet INT8 або запасна SFace)."""
 
-    def __init__(self, model_path: str | Path, profile: str = "sface", input_size: int = 112,
-                 threads: int = 4):
+    def __init__(
+        self,
+        model_path: str | Path,
+        profile: str = "sface",
+        input_size: int = 112,
+        threads: int = 4,
+    ):
         import onnxruntime as ort
 
         opts = ort.SessionOptions()
@@ -78,7 +95,9 @@ class OnnxFaceEmbedder(FaceEmbedder):
         opts.intra_op_num_threads = threads
         # без активного очікування потоків, щоб не забирати процесор у MediaPipe між кадрами
         opts.add_session_config_entry("session.intra_op.allow_spinning", "0")
-        self.session = ort.InferenceSession(str(model_path), opts, providers=["CPUExecutionProvider"])
+        self.session = ort.InferenceSession(
+            str(model_path), opts, providers=["CPUExecutionProvider"]
+        )
         self.input_name = self.session.get_inputs()[0].name
         self.dim = int(self.session.get_outputs()[0].shape[-1])
         self.prep = PROFILES[profile]
@@ -86,6 +105,7 @@ class OnnxFaceEmbedder(FaceEmbedder):
         self.name = f"{Path(model_path).stem} ({profile})"
 
     def embed(self, face_crop: np.ndarray) -> np.ndarray:
+        """Нормований ембединг вирізаного обличчя."""
         x = preprocess(face_crop, self.prep, self.input_size)
         out = self.session.run(None, {self.input_name: x})[0]
         return l2_normalize(out.reshape(-1))
@@ -107,17 +127,22 @@ class StubEmbedder(FaceEmbedder):
         self.proj = np.random.default_rng(seed).normal(size=(32 * 32, dim)).astype(np.float32)
 
     def embed(self, face_crop: np.ndarray) -> np.ndarray:
+        """Нормований ембединг-заглушка: випадкова проєкція сірого обличчя 32 × 32."""
         gray = cv2.cvtColor(face_crop, cv2.COLOR_BGR2GRAY) if face_crop.ndim == 3 else face_crop
         x = cv2.resize(gray, (32, 32)).astype(np.float32).reshape(-1)
         x = (x - x.mean()) / (x.std() + 1e-6)
         return l2_normalize(x @ self.proj)
 
 
-def create_embedder(model_path: str | Path | None, profile: str = "mobilefacenet",
-                    threads: int = 4) -> FaceEmbedder:
+def create_embedder(
+    model_path: str | Path | None, profile: str = "mobilefacenet", threads: int = 4
+) -> FaceEmbedder:
     """ONNX-екстрактор, якщо файл моделі є, інакше заглушка з попередженням."""
     if model_path and Path(model_path).exists():
         return OnnxFaceEmbedder(model_path, profile, threads=threads)
-    log.warning("модель ембедингів %s не знайдено, використовується заглушка StubEmbedder "
-                "(запустіть scripts/download_models.py)", model_path)
+    log.warning(
+        "модель ембедингів %s не знайдено, використовується заглушка StubEmbedder "
+        "(запустіть scripts/download_models.py)",
+        model_path,
+    )
     return StubEmbedder()

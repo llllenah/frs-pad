@@ -1,4 +1,4 @@
-"""Точність верифікації на LFW (6000 пар, 10-кратна перехресна перевірка) і швидкодія моделей на CPU.
+"""Точність верифікації на LFW (6000 пар, 10-кратна перехресна перевірка) і швидкодія на CPU.
 
 Протокол LFW «unrestricted with labeled outside data»: для кожної пари обличчя
 знаходить MTCNN, вирівнювання – за 5 точками до 112 × 112, подібність –
@@ -40,6 +40,7 @@ PAIRS_URL = "https://ndownloader.figshare.com/files/5976006"
 
 
 def download(dst: Path) -> None:
+    """Завантажує і розпаковує LFW і pairs.txt, якщо їх ще немає."""
     dst.mkdir(parents=True, exist_ok=True)
     for url, name in ((LFW_URL, "lfw.tgz"), (PAIRS_URL, "pairs.txt")):
         if not (dst / name).exists():
@@ -51,24 +52,33 @@ def download(dst: Path) -> None:
 
 
 def read_pairs(path: Path) -> list[tuple[str, str, bool]]:
+    """Пари зображень LFW і позначка «та сама особа»."""
     lines = path.read_text().strip().splitlines()[1:]
     pairs = []
     for line in lines:
         p = line.split()
         if len(p) == 3:
-            pairs.append((f"{p[0]}/{p[0]}_{int(p[1]):04d}.jpg", f"{p[0]}/{p[0]}_{int(p[2]):04d}.jpg", True))
+            pairs.append(
+                (f"{p[0]}/{p[0]}_{int(p[1]):04d}.jpg", f"{p[0]}/{p[0]}_{int(p[2]):04d}.jpg", True)
+            )
         else:
-            pairs.append((f"{p[0]}/{p[0]}_{int(p[1]):04d}.jpg", f"{p[2]}/{p[2]}_{int(p[3]):04d}.jpg", False))
+            pairs.append(
+                (f"{p[0]}/{p[0]}_{int(p[1]):04d}.jpg", f"{p[2]}/{p[2]}_{int(p[3]):04d}.jpg", False)
+            )
     return pairs
 
 
 def best_threshold(sims: np.ndarray, labels: np.ndarray) -> float:
+    """Поріг подібності з найбільшою точністю."""
     cands = np.unique(sims)
     accs = [((sims >= t) == labels).mean() for t in cands]
     return float(cands[int(np.argmax(accs))])
 
 
-def kfold_accuracy(sims: np.ndarray, labels: np.ndarray, folds: int = 10) -> tuple[float, float, float]:
+def kfold_accuracy(
+    sims: np.ndarray, labels: np.ndarray, folds: int = 10
+) -> tuple[float, float, float]:
+    """Точність 10-кратної перехресної перевірки: середнє, СКВ і середній поріг."""
     idx = np.arange(len(sims))
     parts = np.array_split(idx, folds)  # pairs.txt уже впорядковано за 10 частинами по 600 пар
     accs, ths = [], []
@@ -82,6 +92,7 @@ def kfold_accuracy(sims: np.ndarray, labels: np.ndarray, folds: int = 10) -> tup
 
 
 def main() -> int:
+    """Точка входу: точність верифікації і швидкодія моделей на LFW."""
     setup_console()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--lfw", default=str(ROOT / "data" / "lfw"))
@@ -89,7 +100,9 @@ def main() -> int:
     ap.add_argument("--detector", default=str(ROOT / "models"))
     ap.add_argument("--embedder", default=str(ROOT / "models" / "mobilefacenet_int8.onnx"))
     ap.add_argument("--profile", default="mobilefacenet")
-    ap.add_argument("--flip", action="store_true", help="сума ембедингів зображення і його дзеркальної копії")
+    ap.add_argument(
+        "--flip", action="store_true", help="сума ембедингів зображення і його дзеркальної копії"
+    )
     ap.add_argument("--threads", type=int, default=4)
     args = ap.parse_args()
 
@@ -117,7 +130,7 @@ def main() -> int:
         else:
             misses += 1
             h, w = img.shape[:2]
-            crop = img[h // 2 - 56:h // 2 + 56, w // 2 - 56:w // 2 + 56]
+            crop = img[h // 2 - 56 : h // 2 + 56, w // 2 - 56 : w // 2 + 56]
         e = emb.embed(crop)
         if args.flip:
             e = e + emb.embed(crop[:, ::-1])
@@ -159,8 +172,14 @@ def main() -> int:
         "embedder": Path(args.embedder).name,
         "embedder_size_mb": round(Path(args.embedder).stat().st_size / 1e6, 2),
         "detector": "MTCNN (P/R/O-Net ONNX)",
-        "detector_size_mb": round(sum((Path(args.detector) / f"mtcnn_{n}.onnx").stat().st_size
-                                      for n in ("pnet", "rnet", "onet")) / 1e6, 2),
+        "detector_size_mb": round(
+            sum(
+                (Path(args.detector) / f"mtcnn_{n}.onnx").stat().st_size
+                for n in ("pnet", "rnet", "onet")
+            )
+            / 1e6,
+            2,
+        ),
         "flip": args.flip,
         "pairs": len(pairs),
         "accuracy": round(acc, 4),

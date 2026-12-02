@@ -30,7 +30,9 @@ def _session(path: Path, threads: int):
     return ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
 
 
-def nms(boxes: np.ndarray, scores: np.ndarray, threshold: float, mode: str = "union") -> np.ndarray:
+def nms(
+    boxes: np.ndarray, scores: np.ndarray, threshold: float, mode: str = "union"
+) -> np.ndarray:
     """Індекси рамок після придушення немаксимумів (union – IoU, min – перетин до меншої площі)."""
     if len(boxes) == 0:
         return np.zeros(0, dtype=int)
@@ -93,7 +95,7 @@ def _crops(img_rgb: np.ndarray, boxes: np.ndarray, size: int) -> tuple[np.ndarra
         if x2 <= x1 - 1 or y2 <= y1 - 1:
             ok.append(False)
             continue
-        crop = img_rgb[y1 - 1:y2, x1 - 1:x2]
+        crop = img_rgb[y1 - 1 : y2, x1 - 1 : x2]
         if crop.size == 0:
             ok.append(False)
             continue
@@ -108,9 +110,15 @@ class MTCNN(FaceDetector):
 
     name = "mtcnn"
 
-    def __init__(self, model_dir: str | Path, min_face: int = 40, max_side: int = 640,
-                 thresholds: tuple[float, float, float] = (0.6, 0.7, 0.7), factor: float = 0.709,
-                 threads: int = 2):
+    def __init__(
+        self,
+        model_dir: str | Path,
+        min_face: int = 40,
+        max_side: int = 640,
+        thresholds: tuple[float, float, float] = (0.6, 0.7, 0.7),
+        factor: float = 0.709,
+        threads: int = 2,
+    ):
         model_dir = Path(model_dir)
         self.pnet = _session(model_dir / "mtcnn_pnet.onnx", threads)
         self.rnet = _session(model_dir / "mtcnn_rnet.onnx", threads)
@@ -122,6 +130,7 @@ class MTCNN(FaceDetector):
 
     @staticmethod
     def available(model_dir: str | Path) -> bool:
+        """Чи є в теці всі три моделі MTCNN (P-, R- і O-Net)."""
         model_dir = Path(model_dir)
         return all((model_dir / f"mtcnn_{n}.onnx").exists() for n in ("pnet", "rnet", "onet"))
 
@@ -158,8 +167,15 @@ class MTCNN(FaceDetector):
         boxes = boxes[nms(boxes[:, :4], boxes[:, 4], 0.7)]
         bw = boxes[:, 2] - boxes[:, 0]
         bh = boxes[:, 3] - boxes[:, 1]
-        out = np.column_stack([boxes[:, 0] + boxes[:, 5] * bw, boxes[:, 1] + boxes[:, 6] * bh,
-                               boxes[:, 2] + boxes[:, 7] * bw, boxes[:, 3] + boxes[:, 8] * bh, boxes[:, 4]])
+        out = np.column_stack(
+            [
+                boxes[:, 0] + boxes[:, 5] * bw,
+                boxes[:, 1] + boxes[:, 6] * bh,
+                boxes[:, 2] + boxes[:, 7] * bw,
+                boxes[:, 3] + boxes[:, 8] * bh,
+                boxes[:, 4],
+            ]
+        )
         return rerec(out)
 
     def _stage2(self, img: np.ndarray, boxes: np.ndarray) -> np.ndarray:
@@ -194,9 +210,14 @@ class MTCNN(FaceDetector):
 
     # ------------------------------------------------------------------ інтерфейс
     def detect(self, frame_bgr: np.ndarray) -> list[FaceBox]:
+        """Обличчя в кадрі BGR: рамки, 5 точок і впевненість."""
         h, w = frame_bgr.shape[:2]
         k = min(1.0, self.max_side / max(h, w))
-        img = cv2.resize(frame_bgr, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA) if k < 1 else frame_bgr
+        img = (
+            cv2.resize(frame_bgr, (round(w * k), round(h * k)), interpolation=cv2.INTER_AREA)
+            if k < 1
+            else frame_bgr
+        )
         img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         boxes = self._stage1(img)
         if len(boxes):
@@ -207,6 +228,11 @@ class MTCNN(FaceDetector):
         result = []
         for b, p in zip(boxes, points):
             x1, y1, x2, y2 = b[:4] / k
-            result.append(FaceBox(bbox=np.array([x1, y1, x2 - x1, y2 - y1], dtype=np.float32),
-                                  landmarks5=(p / k).astype(np.float32), score=float(b[4])))
+            result.append(
+                FaceBox(
+                    bbox=np.array([x1, y1, x2 - x1, y2 - y1], dtype=np.float32),
+                    landmarks5=(p / k).astype(np.float32),
+                    score=float(b[4]),
+                )
+            )
         return result

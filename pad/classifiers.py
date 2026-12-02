@@ -26,7 +26,9 @@ class AttackClassifier(ABC):
 
     kind = ""
     version = "untrained"
-    recommended_threshold: float | None = None   # поріг, підібраний під час навчання (scripts/train.py)
+    recommended_threshold: float | None = (
+        None  # поріг, підібраний під час навчання (scripts/train.py)
+    )
 
     @abstractmethod
     def predict_batch(self, X: np.ndarray) -> np.ndarray:
@@ -46,7 +48,9 @@ class AttackClassifier(ABC):
 
     def save(self, path: str | Path) -> None:
         """Зберігає модель у JSON-файл."""
-        Path(path).write_text(json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+        Path(path).write_text(
+            json.dumps(self.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8"
+        )
 
 
 def session_score(challenge_scores) -> float:
@@ -62,8 +66,13 @@ class ThresholdClassifier(AttackClassifier):
 
     kind = "threshold"
 
-    def __init__(self, feature: str = "s_ref_during_min", threshold: float = 0.6,
-                 scale: float = 0.05, names: list[str] | None = None):
+    def __init__(
+        self,
+        feature: str = "s_ref_during_min",
+        threshold: float = 0.6,
+        scale: float = 0.05,
+        names: list[str] | None = None,
+    ):
         self.feature = feature
         self.threshold = float(threshold)
         self.scale = float(scale)
@@ -71,6 +80,7 @@ class ThresholdClassifier(AttackClassifier):
         self.index = self.names.index(feature)
 
     def predict_batch(self, X: np.ndarray) -> np.ndarray:
+        """Оцінки атаки для рядків X за однією ознакою."""
         x = np.asarray(X, dtype=float)[:, self.index]
         return _sigmoid((self.threshold - x) / max(self.scale, 1e-9))
 
@@ -91,11 +101,18 @@ class ThresholdClassifier(AttackClassifier):
         return self
 
     def to_dict(self) -> dict:
-        return {**super().to_dict(), "feature": self.feature, "threshold": self.threshold,
-                "scale": self.scale, "names": self.names}
+        """Параметри моделі для збереження у JSON."""
+        return {
+            **super().to_dict(),
+            "feature": self.feature,
+            "threshold": self.threshold,
+            "scale": self.scale,
+            "names": self.names,
+        }
 
     @classmethod
     def from_dict(cls, d: dict) -> "ThresholdClassifier":
+        """Модель з параметрів, збережених to_dict."""
         obj = cls(d["feature"], d["threshold"], d["scale"], d.get("names"))
         obj.version = d.get("version", obj.version)
         obj.recommended_threshold = d.get("recommended_threshold")
@@ -122,14 +139,16 @@ class LogisticClassifier(AttackClassifier):
         self.coef_std_: np.ndarray | None = None
 
     def fit(self, X: np.ndarray, y: np.ndarray) -> "LogisticClassifier":
+        """Навчає логістичну регресію на стандартизованих ознаках."""
         from sklearn.linear_model import LogisticRegression
         from sklearn.pipeline import make_pipeline
         from sklearn.preprocessing import StandardScaler
 
         pipe = make_pipeline(
             StandardScaler(),
-            LogisticRegression(C=self.C, class_weight="balanced", max_iter=5000,
-                               random_state=self.seed),
+            LogisticRegression(
+                C=self.C, class_weight="balanced", max_iter=5000, random_state=self.seed
+            ),
         )
         pipe.fit(np.asarray(X, dtype=float), np.asarray(y).astype(int))
         scaler, lr = pipe[0], pipe[1]
@@ -142,6 +161,7 @@ class LogisticClassifier(AttackClassifier):
         return self
 
     def predict_batch(self, X: np.ndarray) -> np.ndarray:
+        """Оцінки атаки для рядків X."""
         if self.weights is None:
             raise RuntimeError("модель не навчено")
         return _sigmoid(np.asarray(X, dtype=float) @ self.weights + self.bias)
@@ -151,13 +171,21 @@ class LogisticClassifier(AttackClassifier):
         return sorted(zip(self.names, map(float, self.coef_std_)), key=lambda p: -abs(p[1]))
 
     def to_dict(self) -> dict:
-        return {**super().to_dict(), "C": self.C, "names": self.names,
-                "weights": self.weights.tolist(), "bias": self.bias,
-                "mean": self.mean_.tolist(), "scale": self.scale_.tolist(),
-                "coef_std": self.coef_std_.tolist()}
+        """Ваги, зсув і параметри стандартизації для JSON."""
+        return {
+            **super().to_dict(),
+            "C": self.C,
+            "names": self.names,
+            "weights": self.weights.tolist(),
+            "bias": self.bias,
+            "mean": self.mean_.tolist(),
+            "scale": self.scale_.tolist(),
+            "coef_std": self.coef_std_.tolist(),
+        }
 
     @classmethod
     def from_dict(cls, d: dict) -> "LogisticClassifier":
+        """Модель з параметрів, збережених to_dict."""
         obj = cls(d.get("C", 1.0), names=d.get("names"))
         obj.weights = np.array(d["weights"], dtype=float)
         obj.bias = float(d["bias"])
@@ -175,16 +203,25 @@ class LogisticClassifier(AttackClassifier):
 
         w = numpy_helper.from_array(self.weights.astype(np.float32).reshape(-1, 1), "w")
         b = numpy_helper.from_array(np.array([self.bias], dtype=np.float32), "b")
-        nodes = [helper.make_node("MatMul", ["features", "w"], ["z0"]),
-                 helper.make_node("Add", ["z0", "b"], ["z"]),
-                 helper.make_node("Sigmoid", ["z"], ["score"])]
+        nodes = [
+            helper.make_node("MatMul", ["features", "w"], ["z0"]),
+            helper.make_node("Add", ["z0", "b"], ["z"]),
+            helper.make_node("Sigmoid", ["z"], ["score"]),
+        ]
         graph = helper.make_graph(
-            nodes, "pad_logistic",
-            [helper.make_tensor_value_info("features", TensorProto.FLOAT, [None, len(self.names)])],
+            nodes,
+            "pad_logistic",
+            [
+                helper.make_tensor_value_info(
+                    "features", TensorProto.FLOAT, [None, len(self.names)]
+                )
+            ],
             [helper.make_tensor_value_info("score", TensorProto.FLOAT, [None, 1])],
-            initializer=[w, b])
-        model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 13)],
-                                  producer_name="frs-pad")
+            initializer=[w, b],
+        )
+        model = helper.make_model(
+            graph, opset_imports=[helper.make_opsetid("", 13)], producer_name="frs-pad"
+        )
         model.ir_version = 8
         model.metadata_props.add(key="version", value=self.version)
         model.metadata_props.add(key="feature_names", value=",".join(self.names))
@@ -208,6 +245,7 @@ class OnnxClassifier(AttackClassifier):
         self.input_name = self.session.get_inputs()[0].name
 
     def predict_batch(self, X: np.ndarray) -> np.ndarray:
+        """Оцінки атаки для рядків X моделлю ONNX."""
         out = self.session.run(None, {self.input_name: np.asarray(X, dtype=np.float32)})[0]
         return np.asarray(out, dtype=float).reshape(-1)
 

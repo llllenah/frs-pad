@@ -43,14 +43,15 @@ class MonitorSettings:
     відкидає. На записах учасників поріг ще треба перевірити.
     """
 
-    threshold: float = 0.5        # найменша косинусна подібність для «відомої особи»
-    min_det_score: float = 0.9    # обличчя з меншою упевненістю детекції не розпізнаються
-    max_faces: int = 5            # скільки найбільших облич кадру обробляти
-    confirm_frames: int = 3       # кадрів поспіль, щоб подія потрапила в журнал
-    event_gap_s: float = 10.0     # нова подія для особи – якщо її не було в кадрі довше, с
-    max_events: int = 100         # скільки подій тримати в журналі
+    threshold: float = 0.5  # найменша косинусна подібність для «відомої особи»
+    min_det_score: float = 0.9  # обличчя з меншою упевненістю детекції не розпізнаються
+    max_faces: int = 5  # скільки найбільших облич кадру обробляти
+    confirm_frames: int = 3  # кадрів поспіль, щоб подія потрапила в журнал
+    event_gap_s: float = 10.0  # нова подія для особи – якщо її не було в кадрі довше, с
+    max_events: int = 100  # скільки подій тримати в журналі
 
     def validate(self) -> "MonitorSettings":
+        """Перевіряє межі параметрів; помилка – ValueError."""
         if not 0.0 <= self.threshold <= 1.0:
             raise ValueError("поріг розпізнавання має бути в межах [0; 1]")
         if not 0.0 <= self.min_det_score <= 1.0:
@@ -62,6 +63,7 @@ class MonitorSettings:
         return self
 
     def to_dict(self) -> dict:
+        """Параметри моніторингу як словник."""
         return asdict(self)
 
     @classmethod
@@ -75,12 +77,13 @@ class MonitorSettings:
 class Match:
     """Результат пошуку для одного обличчя."""
 
-    person_id: str | None     # псевдонім, якщо подібність >= порогу, інакше None («невідома»)
-    similarity: float         # найбільша косинусна подібність (NaN, якщо база порожня)
-    nearest: str | None       # найближчий еталон незалежно від порогу
+    person_id: str | None  # псевдонім, якщо подібність >= порогу, інакше None («невідома»)
+    similarity: float  # найбільша косинусна подібність (NaN, якщо база порожня)
+    nearest: str | None  # найближчий еталон незалежно від порогу
 
     @property
     def known(self) -> bool:
+        """Чи знайдено збіг з еталоном у базі."""
         return self.person_id is not None
 
 
@@ -89,7 +92,9 @@ class FaceGallery:
 
     def __init__(self, threshold: float = 0.5, use_faiss: bool | None = None):
         self.threshold = threshold
-        self.use_faiss = (faiss is not None) if use_faiss is None else (use_faiss and faiss is not None)
+        self.use_faiss = (
+            (faiss is not None) if use_faiss is None else (use_faiss and faiss is not None)
+        )
         self._items: dict[str, np.ndarray] = {}
         self._ids: list[str] = []
         self._matrix: np.ndarray | None = None
@@ -97,10 +102,12 @@ class FaceGallery:
 
     @property
     def backend(self) -> str:
+        """Назва способу пошуку: FAISS або numpy."""
         return "FAISS IndexFlatIP" if self.use_faiss else "numpy (точний перебір)"
 
     @property
     def ids(self) -> list[str]:
+        """Псевдоніми осіб у базі за абеткою."""
         return sorted(self._items)
 
     def __len__(self) -> int:
@@ -125,8 +132,12 @@ class FaceGallery:
         v = np.asarray(emb, dtype=np.float32).reshape(-1)
         dim = next(iter(self._items.values())).shape[0] if self._items else v.shape[0]
         if v.shape[0] != dim or not np.all(np.isfinite(v)):
-            log.warning("еталон %s пропущено: розмірність %d (очікується %d) або NaN", person_id,
-                        v.shape[0], dim)
+            log.warning(
+                "еталон %s пропущено: розмірність %d (очікується %d) або NaN",
+                person_id,
+                v.shape[0],
+                dim,
+            )
             return
         self._items[person_id] = l2_normalize(v).astype(np.float32)
 
@@ -149,8 +160,11 @@ class FaceGallery:
             return []
         if self._matrix is None or q.shape[1] != self._matrix.shape[1]:
             if self._matrix is not None:
-                log.warning("розмірність ембедингів кадру %d не збігається з базою (%d): інша модель?",
-                            q.shape[1], self._matrix.shape[1])
+                log.warning(
+                    "розмірність ембедингів кадру %d не збігається з базою (%d): інша модель?",
+                    q.shape[1],
+                    self._matrix.shape[1],
+                )
             return [Match(None, float("nan"), None) for _ in range(len(q))]
         q = np.ascontiguousarray(q / np.maximum(np.linalg.norm(q, axis=1, keepdims=True), 1e-12))
         if self._index is not None:

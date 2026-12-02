@@ -58,7 +58,7 @@ const App = {
   config: null, persons: null, personsError: '', view: 'verify',
   verifyFrom: '', sessionStarting: false,
   session: null, frame: null, enroll: null, enrollStarting: false, recordings: null, monitor: null,
-  incidents: [], lastEventId: null, lastHash: '#/monitor',
+  incidents: [], lastEventId: null, lastHash: '#/monitor', monitorStopped: false,
 };
 
 // ----- звукові сповіщення (WebAudio, без зовнішніх файлів) -----
@@ -147,6 +147,10 @@ function incidentView(e) {
   if (e.decision === 'failed') {
     return { title: `${who} – перевірку не завершено`, head: 'ПЕРЕВІРКУ НЕ ЗАВЕРШЕНО', badge: 'не завершено',
       sub: `${failReasonText(e.reason)}, особу не підтверджено` };
+  }
+  if (e.decision === 'cancelled') {
+    return { title: `${who} – перевірку перервано`, head: 'ПЕРЕВІРКУ ПЕРЕРВАНО', badge: 'перервано',
+      sub: 'перевірку зупинено до рішення, оцінки немає, особу не підтверджено' };
   }
   return { title: `${who} – ознак підміни не виявлено`, head: 'ПЕРЕВІРКУ ПРОЙДЕНО', badge: 'пройдено',
     sub: `дії виконано, ознак підміни немає (оцінка ${fmt(e.score)})` };
@@ -700,6 +704,11 @@ function cameraChanged() {
   $('#r-pv-center').hidden = Cam.active;
   $('#r-source-label').textContent = Cam.active ? Cam.label : 'камеру не ввімкнено';
   if (!Cam.active) App.frame = null;
+  // після «Зупинити» розпізнавання вмикається знову разом із новим джерелом відео
+  if (Cam.active && App.monitorStopped) {
+    App.monitorStopped = false;
+    if (App.view === 'monitor') Stream.send({ cmd: 'monitor', on: true });
+  }
   schedule();
   render();
 }
@@ -1526,6 +1535,7 @@ function renderSource(state) {
   src.className = `src-state ${state}`;
   src.hidden = !running;
   $('#m-source-select').hidden = !running;
+  $('#m-stop').hidden = !running;
   $('#m-placeholder').hidden = running;
   if (!running) {
     const lost = state === 'lost';
@@ -1535,6 +1545,18 @@ function renderSource(state) {
     $('#m-cam-on').textContent = lost ? 'Увімкнути знову' : 'Увімкнути камеру';
   }
   return running && state !== 'stalled';
+}
+
+// Зупинка моніторингу (ТЗ: запуск і зупинка): вимикає камеру або відеофайл і розпізнавання,
+// вкладка повертається до порожнього стану «Почніть моніторинг».
+function stopMonitoring() {
+  Cam.stop();
+  facesKey = null;
+  App.frame = null;
+  App.monitorStopped = true;
+  Stream.send({ cmd: 'monitor', on: false });
+  cameraChanged();
+  toast('Моніторинг зупинено');
 }
 
 function renderMonitor() {
@@ -1798,14 +1820,27 @@ function renderRecordingRows() {
       <td>${statusCell(r)}</td>${viewCell(r)}</tr>`;
   }).join('') : `<tr class="empty"><td colspan="10">${all.length ? 'Немає записів за цими умовами' : 'Записів ще немає'}</td></tr>`;
   $('#r-f-count').textContent = all.length ? `Показано ${rows.length} з ${all.length}` : '';
-  const example = type => all.find(r => r.reviewable && r.presentation_type === type);
-  $('#r-ex-bona').disabled = !example('bona_fide');
-  $('#r-ex-attack').disabled = !example('attack');
+  $('.r-examples').hidden = !exampleParticipant();
+  $('#r-ex-bona').disabled = !exampleRow(all, 'bona_fide');
+  $('#r-ex-attack').disabled = !exampleRow(all, 'attack');
 }
 
-// Швидкий доступ для демонстрації: перший сеанс потрібного типу зі списку.
+// Приклади відкривають лише записи учасника з PAD_EXAMPLE_PARTICIPANT (автора за його згодою).
+function exampleParticipant() {
+  return (App.config && App.config.example_participant) || null;
+}
+
+function exampleRow(rows, type) {
+  const pid = exampleParticipant();
+  if (!pid) return null;
+  // сеанс з найбільшою кількістю виконаних викликів – наочніший для показу
+  return (rows || []).filter(r => r.reviewable && r.presentation_type === type && r.participant === pid)
+    .reduce((best, r) => (!best || (r.performed || 0) > (best.performed || 0) ? r : best), null);
+}
+
+// Швидкий доступ для демонстрації: перший сеанс потрібного типу цього учасника.
 function openExample(type) {
-  const r = App.recordings && App.recordings.rows.find(x => x.reviewable && x.presentation_type === type);
+  const r = exampleRow(App.recordings && App.recordings.rows, type);
   if (r) location.hash = `#/review/${encodeURIComponent(r.name)}`;
 }
 
@@ -2867,6 +2902,7 @@ function bind() {
   $('#m-event-search').addEventListener('input', renderIncidents);
   $('#m-reload').addEventListener('click', () => Stream.send({ cmd: 'monitor', on: true }));
   $('#m-cam-on').addEventListener('click', () => Cam.restart());
+  $('#m-stop').addEventListener('click', stopMonitoring);
   // «Кадри не надходять» з'являється і тоді, коли відповідей сервера немає взагалі
   setInterval(() => { if (Cam.active && (App.view === 'monitor' || App.view === 'persons')) render(); }, 1000);
   $('#m-faces').addEventListener('click', e => {

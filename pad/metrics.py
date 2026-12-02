@@ -31,8 +31,13 @@ def apcer_bpcer(scores, labels, threshold: float, species=None) -> dict:
             sel = (y == 1) & (sp == name)
             per_species[str(name)] = float(np.mean(s[sel] < threshold))
     apcer = max(per_species.values()) if per_species else float("nan")
-    return {"threshold": float(threshold), "apcer": apcer, "apcer_per_species": per_species,
-            "bpcer": bpcer, "acer": (apcer + bpcer) / 2}
+    return {
+        "threshold": float(threshold),
+        "apcer": apcer,
+        "apcer_per_species": per_species,
+        "bpcer": bpcer,
+        "acer": (apcer + bpcer) / 2,
+    }
 
 
 def rates_from_decisions(is_attack_pred, labels, species=None) -> dict:
@@ -41,10 +46,16 @@ def rates_from_decisions(is_attack_pred, labels, species=None) -> dict:
     y = np.asarray(labels).astype(int)
     bpcer = float(np.mean(pred[y == 0])) if (y == 0).any() else float("nan")
     sp = np.asarray(species if species is not None else ["attack"] * len(y), dtype=object)
-    per_species = {str(n): float(np.mean(~pred[(y == 1) & (sp == n)])) for n in sorted(set(sp[y == 1]))}
+    per_species = {
+        str(n): float(np.mean(~pred[(y == 1) & (sp == n)])) for n in sorted(set(sp[y == 1]))
+    }
     apcer = max(per_species.values()) if per_species else float("nan")
-    return {"apcer": apcer, "apcer_per_species": per_species, "bpcer": bpcer,
-            "acer": (apcer + bpcer) / 2}
+    return {
+        "apcer": apcer,
+        "apcer_per_species": per_species,
+        "bpcer": bpcer,
+        "acer": (apcer + bpcer) / 2,
+    }
 
 
 def _thresholds(s: np.ndarray) -> np.ndarray:

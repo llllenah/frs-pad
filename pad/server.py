@@ -12,7 +12,7 @@ scripts/demo.py (FramePipeline -> SessionManager), і повертає ключ�
 REST:
     GET  /api/config                     параметри модуля, типи викликів, стан ключа
     GET  /api/participants               псевдоніми із зареєстрованим еталоном
-    POST /api/participants/{id}/image    еталон з фотографії (тіло запиту – JPEG або PNG);
+    POST /api/participants/{id}/image    еталон з фотографії (тіло запиту – JPEG, PNG або BMP);
                                          наявний еталон – 409, замінити – ?replace=true
     POST /api/sessions                   новий сеанс верифікації або запису
     GET  /api/sessions/{id}              стан сеансу
@@ -29,11 +29,13 @@ REST:
     GET  /api/incidents/{id}/snapshot.jpg  знімок обличчя в момент події (лише в пам'яті сервера)
     GET  /api/review/{uid}               перегляд сеансу: ряди, виклики, рішення, мітки часу кадрів
     GET  /api/review/{uid}/frame/{i}.jpg кадр i сеансу (відео розшифровується лише в пам'яті)
-    POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me   вхід, вихід, поточний користувач
+    POST /api/auth/login, POST /api/auth/logout, GET /api/auth/me
+                                         вхід, вихід, поточний користувач
     GET /api/auth/providers, /api/auth/google/start і /api/auth/google/callback   вхід через Google
     GET  /api/users, POST /api/users, PATCH /api/users/{email}      облікові записи (адміністратор)
     GET  /api/audit                      журнал аудиту змін (адміністратор)
-Усі /api/* і /ws/stream, крім входу, виходу й переліку способів входу, потребують JWT (cookie або Authorization: Bearer);
+Усі /api/* і /ws/stream, крім входу, виходу й переліку способів входу, потребують JWT
+(cookie або Authorization: Bearer);
 зміна бази осіб, налаштувань і облікових записів – лише для адміністратора; запис і перегляд
 набору даних – для адміністратора і дослідника, якому решта API недоступна (role_allows).
 WebSocket /ws/stream:
@@ -81,12 +83,29 @@ from .google_auth import CALLBACK_PATH, FLOW_COOKIE, FLOW_TTL_S, GoogleLogin, Go
 from .identify import FaceGallery, MonitorSettings
 from .detector import box_iou
 from .pipeline import enroll_embedding
-from .review import (REVIEW_WIDTH, UID_RE, ReviewData, ReviewError, SessionRef, build_meta, encode_frame,
-                     find_sessions, prepare)
+from .review import (
+    REVIEW_WIDTH,
+    UID_RE,
+    ReviewData,
+    ReviewError,
+    SessionRef,
+    build_meta,
+    encode_frame,
+    find_sessions,
+    prepare,
+)
 from .session import SessionManager, VerificationSession
 from .settings import CHALLENGE_TYPES, PadSettings
-from .storage import (SUFFIX, DecryptionError, encrypt_file, find_embedding, load_embedding,
-                      read_json_encrypted, save_embedding, write_encrypted)
+from .storage import (
+    SUFFIX,
+    DecryptionError,
+    encrypt_file,
+    find_embedding,
+    load_embedding,
+    read_json_encrypted,
+    save_embedding,
+    write_encrypted,
+)
 from .structures import SessionState
 
 log = logging.getLogger(__name__)
@@ -120,14 +139,25 @@ SWAP_TOOL_LABELS = {**SWAP_TOOLS, "inswapper_128_offline": "inswapper_128 (оф�
 
 #: Стан сеансу для веб-інтерфейсу звичайними словами (STATE_TEXT з pad/app.py – для DemoApp).
 WEB_STATE_TEXT = {
-    "created": "Підготовка…", "reference": "Підготовка…", "generating": "Підготовка…",
-    "challenge": "Виконання дії", "verifying": "Аналіз…", "features": "Аналіз…", "classifying": "Аналіз…",
-    "bona_fide": "ознак підміни не виявлено", "attack": "виявлено ознаки підміни",
-    "failed": "перевірку не завершено", "cancelled": "перевірку зупинено",
+    "created": "Підготовка…",
+    "reference": "Підготовка…",
+    "generating": "Підготовка…",
+    "challenge": "Виконання дії",
+    "verifying": "Аналіз…",
+    "features": "Аналіз…",
+    "classifying": "Аналіз…",
+    "bona_fide": "ознак підміни не виявлено",
+    "attack": "виявлено ознаки підміни",
+    "failed": "перевірку не завершено",
+    "cancelled": "перевірку зупинено",
 }
 
-LIGHTING = {"normal": "Нормальне (≈300 лк)", "low": "Слабке (≈50 лк)",
-            "bright": "Яскраве (≈1000 лк)", "backlight": "Контрове (світло ззаду)"}
+LIGHTING = {
+    "normal": "Нормальне (≈300 лк)",
+    "low": "Слабке (≈50 лк)",
+    "bright": "Яскраве (≈1000 лк)",
+    "backlight": "Контрове (світло ззаду)",
+}
 
 DECISION_STATES = {"bona_fide", "attack", "failed"}
 
@@ -135,7 +165,8 @@ DECISION_STATES = {"bona_fide", "attack", "failed"}
 ALERT_HOLD_S = 2.0
 
 #: Скільки секунд після впізнавання особа лишається «своєю», навіть якщо на мить відвернулася
-#: і подібність упала нижче порогу (рамка на тому самому місці): без хибної тривоги «Невідома особа».
+#: і подібність упала нижче порогу (рамка на тому самому місці): без хибної тривоги
+#: «Невідома особа».
 KNOWN_HOLD_S = 2.0
 KNOWN_HOLD_IOU = 0.3
 
@@ -146,7 +177,8 @@ EVENTS_IN_FRAME = 12
 #: щонайменше на стільки (IoU) або ембединги подібні не менше за поріг розпізнавання.
 UNKNOWN_TRACK_IOU = 0.3
 
-#: Знімки облич для журналу інцидентів: скільки останніх тримати (лише в пам'яті) і висота, пікселів.
+#: Знімки облич для журналу інцидентів: скільки останніх тримати (лише в пам'яті)
+#: і висота, пікселів.
 MAX_SNAPSHOTS = 50
 SNAPSHOT_HEIGHT = 112
 
@@ -164,6 +196,7 @@ NO_STORE = {"Cache-Control": "no-store"}
 
 
 # ----- запити REST -----
+
 
 class Scenario(BaseModel):
     """Сценарій викликів сеансу запису (набір типів, кількість, тривалість)."""
@@ -194,7 +227,7 @@ class SessionRequest(BaseModel):
     claimed_person_id: str = ""
     operator_id: str = "operator"
     mode: Literal["verify", "record"] = "verify"
-    origin: Literal["", "monitor"] = ""   # «monitor» – перевірку запущено з вкладки «Моніторинг»
+    origin: Literal["", "monitor"] = ""  # «monitor» – перевірку запущено з вкладки «Моніторинг»
     recording: RecordingMeta | None = None
 
 
@@ -214,12 +247,16 @@ class LoginRequest(BaseModel):
 
 
 class UserCreateRequest(BaseModel):
+    """Тіло запиту на створення облікового запису."""
+
     email: str = Field(max_length=254)
     password: str = Field(max_length=200)
     role: Literal["admin", "operator", "researcher"] = "operator"
 
 
 class UserUpdateRequest(BaseModel):
+    """Тіло запиту на зміну ролі, стану або пароля."""
+
     role: Literal["admin", "operator", "researcher"] | None = None
     active: bool | None = None
     password: str | None = Field(None, max_length=200)
@@ -250,6 +287,7 @@ def check_thresholds(req: SettingsRequest) -> None:
 
 # ----- запис сеансу -----
 
+
 class SessionRecorder:
     """Пише кадри сеансу у video.mp4, після завершення шифрує відео і анотацію.
 
@@ -259,6 +297,7 @@ class SessionRecorder:
     """
 
     FPS_PROBE = 15
+    MAX_FPS = 30.0  # відео набору даних – до 30 кадрів/с (ТЗ)
 
     def __init__(self, folder: Path, key: bytes):
         self.folder = folder
@@ -269,6 +308,7 @@ class SessionRecorder:
         self._buffer: list[tuple[float, np.ndarray]] = []
 
     def write(self, frame: np.ndarray, t: float) -> None:
+        """Додає кадр сеансу у відео (перші кадри – у буфер для оцінки FPS)."""
         if self.writer is None:
             self._buffer.append((t, frame))
             if len(self._buffer) >= self.FPS_PROBE:
@@ -284,11 +324,12 @@ class SessionRecorder:
     def _open(self) -> None:
         ts = [t for t, _ in self._buffer]
         fps = (len(ts) - 1) / (ts[-1] - ts[0]) if len(ts) > 1 and ts[-1] > ts[0] else 30.0
-        self.fps = float(np.clip(fps, 1.0, 60.0))
+        self.fps = float(np.clip(fps, 1.0, self.MAX_FPS))
         h, w = self._buffer[0][1].shape[:2]
         self.size = (w, h)
-        self.writer = cv2.VideoWriter(str(self.folder / "video.mp4"),
-                                      cv2.VideoWriter_fourcc(*"mp4v"), self.fps, self.size)
+        self.writer = cv2.VideoWriter(
+            str(self.folder / "video.mp4"), cv2.VideoWriter_fourcc(*"mp4v"), self.fps, self.size
+        )
         for _, frame in self._buffer:
             self._write(frame)
         self._buffer = []
@@ -306,7 +347,9 @@ class SessionRecorder:
     def finish(self, record: dict) -> None:
         """Шифрує відео і записує анотацію session.json.enc."""
         self._close_video()
-        data = json.dumps(record, ensure_ascii=False, indent=1, default=_json_default).encode("utf-8")
+        data = json.dumps(record, ensure_ascii=False, indent=1, default=_json_default).encode(
+            "utf-8"
+        )
         write_encrypted(self.folder / "session.json", data, self.key)
 
     def abort(self) -> None:
@@ -315,6 +358,7 @@ class SessionRecorder:
 
 
 # ----- стан сервера -----
+
 
 @dataclass
 class LiveSession:
@@ -332,9 +376,9 @@ class LiveSession:
     decision: dict | None = None
     final_frame_ms: float | None = None
     origin: str = ""
-    snapshot: bytes | None = None                     # обличчя на початку сеансу (для журналу)
-    frames: list = field(default_factory=list)        # (час, JPEG) – кадри для перегляду сеансу
-    marks: list = field(default_factory=list)         # точки обличчя, кистей і рамка кожного з цих кадрів
+    snapshot: bytes | None = None  # обличчя на початку сеансу (для журналу)
+    frames: list = field(default_factory=list)  # (час, JPEG) – кадри для перегляду сеансу
+    marks: list = field(default_factory=list)  # точки обличчя, кистей і рамка кожного з цих кадрів
 
 
 @dataclass
@@ -344,15 +388,19 @@ class StreamConnection:
     session_id: int | None = None
     enroll_id: str | None = None
     enroll_frames: list = field(default_factory=list)
-    enroll_replace: bool = False      # адміністратор погодився замінити наявний еталон
+    enroll_replace: bool = False  # адміністратор погодився замінити наявний еталон
     monitor: bool = False
 
 
 def check_pseudonym(value: str, what: str) -> str:
+    """Псевдонім без пробілів по краях; недопустимий – HTTP 422."""
     value = (value or "").strip()
     if not PSEUDONYM_RE.match(value):
-        raise HTTPException(422, f"{what}: лише псевдонім з латинських літер, цифр, «-» і «_» "
-                                 f"(наприклад, P01), до 32 символів")
+        raise HTTPException(
+            422,
+            f"{what}: лише псевдонім з латинських літер, цифр, «-» і «_» "
+            f"(наприклад, P01), до 32 символів",
+        )
     return value
 
 
@@ -402,6 +450,7 @@ def _r(x, digits: int = 4):
 
 
 def cosine(a, b) -> float:
+    """Косинусна подібність двох векторів (0, якщо розмірності різні)."""
     a, b = np.asarray(a, dtype=np.float32).ravel(), np.asarray(b, dtype=np.float32).ravel()
     if a.shape != b.shape:
         return 0.0
@@ -420,7 +469,9 @@ def face_snapshot(frame: np.ndarray, bbox, height: int = SNAPSHOT_HEIGHT) -> byt
         return None
     crop = frame[y0:y1, x0:x1]
     scale = height / crop.shape[0]
-    crop = cv2.resize(crop, (max(1, round(crop.shape[1] * scale)), height), interpolation=cv2.INTER_AREA)
+    crop = cv2.resize(
+        crop, (max(1, round(crop.shape[1] * scale)), height), interpolation=cv2.INTER_AREA
+    )
     ok, jpeg = cv2.imencode(".jpg", crop, [cv2.IMWRITE_JPEG_QUALITY, 80])
     return jpeg.tobytes() if ok else None
 
@@ -434,9 +485,15 @@ def _stamp_of(name: str) -> str:
 class PadService:
     """Спільний стан веб-інтерфейсу: конвеєр, сеанси, еталони, записи."""
 
-    def __init__(self, pipeline, manager: SessionManager, data_dir: str | Path,
-                 key: bytes | None = None, monitoring: dict | MonitorSettings | None = None,
-                 classifier_path: str | Path | None = None):
+    def __init__(
+        self,
+        pipeline,
+        manager: SessionManager,
+        data_dir: str | Path,
+        key: bytes | None = None,
+        monitoring: dict | MonitorSettings | None = None,
+        classifier_path: str | Path | None = None,
+    ):
         self.pipeline = pipeline
         self.manager = manager
         self.data_dir = Path(data_dir)
@@ -450,26 +507,37 @@ class PadService:
         self.clock = time.monotonic
         self.classifier_path = str(classifier_path) if classifier_path else None
         self.memory_enrolled: dict[str, np.ndarray] = {}
-        self.memory_times: dict[str, str] = {}          # коли еталон зареєстровано через сервер
+        self.memory_times: dict[str, str] = {}  # коли еталон зареєстровано через сервер
         self.day_counts: dict[str, dict[str, int]] = {}  # лічильники подій за днями (для дашборду)
-        self.last_frame_at: float | None = None          # час останнього кадру з браузера (time.time)
-        # Моніторинг: хто зараз у кадрі – для кожної особи (і кожного невідомого обличчя) кадрів поспіль,
+        self.last_frame_at: float | None = None  # час останнього кадру з браузера (time.time)
+        # Моніторинг: хто зараз у кадрі – для кожної особи (і кожного невідомого обличчя)
+        # кадрів поспіль,
         # час останнього кадру, чи є подія. Стан спільний для всіх з'єднань: після перепідключення
         # браузера або повернення на вкладку «Моніторинг» та сама особа не дає нової події.
         self.presence: dict = {}
-        self.known_boxes: dict[str, tuple[float, np.ndarray]] = {}   # особа -> (час, рамка) останнього збігу
+        self.known_boxes: dict[
+            str, tuple[float, np.ndarray]
+        ] = {}  # особа -> (час, рамка) останнього збігу
         self._unknown_ids = itertools.count(1)
-        self.unknown_seen: dict = {"count": 0, "similarity": None}   # останні невідомі обличчя (сповіщення)
+        self.unknown_seen: dict = {
+            "count": 0,
+            "similarity": None,
+        }  # останні невідомі обличчя (сповіщення)
         self.started_at = datetime.now()
         self.sessions: dict[int, LiveSession] = {}
         self.stats = RunStats()
-        self.monitor = (monitoring if isinstance(monitoring, MonitorSettings)
-                        else MonitorSettings.from_dict(monitoring))
+        self.monitor = (
+            monitoring
+            if isinstance(monitoring, MonitorSettings)
+            else MonitorSettings.from_dict(monitoring)
+        )
         self.gallery = FaceGallery(self.monitor.threshold)
         self.gallery_locked: list[str] = []
         # пороги з конфігурації: до них повертає кнопка «Скинути» у вкладці «Налаштування»
-        self.config_thresholds = {"recognition_threshold": self.monitor.threshold,
-                                  "pad_threshold": self.manager.settings.threshold}
+        self.config_thresholds = {
+            "recognition_threshold": self.monitor.threshold,
+            "pad_threshold": self.manager.settings.threshold,
+        }
         self.events: deque = deque(maxlen=self.monitor.max_events)
         self.incident_log = self.data_dir / "incidents.jsonl"
         self._event_ids = itertools.count(self._restore_events() + 1)
@@ -479,17 +547,21 @@ class PadService:
         self.memory_reviews: OrderedDict[str, LiveSession] = OrderedDict()
         self.review_cache: OrderedDict[str, ReviewData] = OrderedDict()
         self.review_lock = threading.Lock()
-        # MediaPipe і SessionManager не розраховані на паралельні виклики: кадри обробляються по одному
+        # MediaPipe і SessionManager не розраховані на паралельні виклики:
+        # кадри обробляються по одному
         self.lock = threading.RLock()
 
     # ----- довідкові дані -----
 
     def config(self) -> dict:
+        """Параметри модуля, типи викликів і довідники для інтерфейсу."""
         clf = self.manager.classifier
         return {
             "settings": self.manager.settings.to_dict(),
-            "challenge_types": [{"id": k, "label": CHALLENGE_LABELS[k][0], "short": CHALLENGE_LABELS[k][1]}
-                                for k in CHALLENGE_TYPES],
+            "challenge_types": [
+                {"id": k, "label": CHALLENGE_LABELS[k][0], "short": CHALLENGE_LABELS[k][1]}
+                for k in CHALLENGE_TYPES
+            ],
             "feature_names": FEATURE_NAMES,
             "detector": getattr(self.pipeline.detector, "name", "?"),
             "embedder": getattr(self.pipeline.embedder, "name", "?"),
@@ -501,18 +573,24 @@ class PadService:
             "lighting": LIGHTING,
             "enroll_frames": ENROLL_FRAMES,
             "monitoring": {**self.monitor.to_dict(), "backend": self.gallery.backend},
+            # Псевдонім, чиї записи можна відкривати кнопками «Приклад» (лише обличчя автора
+            # за його згодою); без змінної кнопки приховано, щоб не показувати інших учасників.
+            "example_participant": os.environ.get("PAD_EXAMPLE_PARTICIPANT", "").strip() or None,
         }
 
     def participants(self) -> list[dict]:
+        """Псевдоніми з еталоном і місце його зберігання."""
         found: dict[str, str] = {pid: "memory" for pid in self.memory_enrolled}
         if self.enrolled_dir.exists():
             for path in sorted(self.enrolled_dir.iterdir()):
                 name = path.name
                 if name.endswith(".npy" + SUFFIX):
-                    found[name[:-len(".npy" + SUFFIX)]] = "encrypted"
+                    found[name[: -len(".npy" + SUFFIX)]] = "encrypted"
                 elif name.endswith(".npy"):
                     found.setdefault(name[:-4], "plain")
-        return [{"id": pid, "stored": found[pid]} for pid in sorted(found) if PSEUDONYM_RE.match(pid)]
+        return [
+            {"id": pid, "stored": found[pid]} for pid in sorted(found) if PSEUDONYM_RE.match(pid)
+        ]
 
     def load_enrolled(self, person_id: str) -> tuple[np.ndarray | None, str | None]:
         """Еталон заявленої особи: з пам'яті (реєстрація без ключа) або з data/enrolled."""
@@ -525,7 +603,9 @@ class PadService:
             log.warning("еталон %s зашифровано, а PAD_DATASET_KEY не задано", person_id)
             return None, "locked"
         try:
-            return load_embedding(path, self.key), "encrypted" if path.name.endswith(SUFFIX) else "plain"
+            return load_embedding(path, self.key), "encrypted" if path.name.endswith(
+                SUFFIX
+            ) else "plain"
         except DecryptionError as exc:
             log.warning("еталон %s не розшифровано: %s", person_id, exc)
             return None, "locked"
@@ -544,16 +624,18 @@ class PadService:
     # ----- база осіб (форма 4.3) -----
 
     def persons(self) -> dict:
-        """Особи з еталоном: псевдонім, де зберігається, дата реєстрації, чи є в базі моніторингу."""
+        """Особи з еталоном: псевдонім, де зберігається, дата реєстрації, чи є в моніторингу."""
         rows = []
         for p in self.participants():
             pid, registered = p["id"], self.memory_times.get(p["id"])
             path = find_embedding(self.enrolled_dir / f"{pid}.npy")
             if path is not None:
-                registered = datetime.fromtimestamp(path.stat().st_mtime).isoformat(timespec="seconds")
+                registered = datetime.fromtimestamp(path.stat().st_mtime).isoformat(
+                    timespec="seconds"
+                )
             stored = p["stored"]
             if stored == "encrypted" and not self._decryptable(path):
-                stored = "locked"   # ключ не задано або інший: еталон не розшифровується
+                stored = "locked"  # ключ не задано або інший: еталон не розшифровується
             rows.append({"id": pid, "stored": stored, "registered": registered})
         return {"persons": rows, "key_set": self.key is not None, "count": len(rows)}
 
@@ -567,10 +649,13 @@ class PadService:
             return False
 
     def delete_person(self, person_id: str) -> dict:
-        """Видаляє еталон особи: файл з data/enrolled (зашифрований і застарілий відкритий) і пам'ять."""
+        """Видаляє еталон особи: файли з data/enrolled (.npy.enc і застарілий .npy) і пам'ять."""
         person_id = check_pseudonym(person_id, "псевдонім")
         with self.lock:
-            files = [self.enrolled_dir / f"{person_id}.npy{SUFFIX}", self.enrolled_dir / f"{person_id}.npy"]
+            files = [
+                self.enrolled_dir / f"{person_id}.npy{SUFFIX}",
+                self.enrolled_dir / f"{person_id}.npy",
+            ]
             existed = [f for f in files if f.exists()]
             if not existed and person_id not in self.memory_enrolled:
                 raise HTTPException(404, f"особу {person_id} не знайдено")
@@ -585,53 +670,76 @@ class PadService:
     # ----- дашборд і налаштування -----
 
     def dashboard(self) -> dict:
-        """Огляд для оператора: події за сьогодні, останні інциденти, FPS, кількість осіб у базі."""
+        """Огляд для оператора: події за сьогодні, останні інциденти, FPS, кількість осіб."""
         today = datetime.now().strftime("%Y-%m-%d")
         counts = {k: 0 for k in ("known", "unknown", "pad_bona_fide", "pad_attack", "pad_failed")}
         counts.update(self.day_counts.get(today, {}))
         fresh = self.last_frame_at is not None and time.time() - self.last_frame_at < 3.0
         people = self.participants()
-        return jsonable({
-            "date": today, "counts": counts,
-            "incidents": [e for e in self.incidents() if e["level"] != "info"][:8],
-            "fps": round(self.stats.fps(), 1) if fresh and self.stats.frames else None,
-            "camera_active": fresh, "persons": len(people), "gallery": len(self.gallery),
-            "key_set": self.key is not None,
-            "started_at": self.started_at.isoformat(timespec="seconds"),
-            "thresholds": {"recognition": self.gallery.threshold, "pad": self.manager.settings.threshold},
-        })
+        return jsonable(
+            {
+                "date": today,
+                "counts": counts,
+                "incidents": [e for e in self.incidents() if e["level"] != "info"][:8],
+                "fps": round(self.stats.fps(), 1) if fresh and self.stats.frames else None,
+                "camera_active": fresh,
+                "persons": len(people),
+                "gallery": len(self.gallery),
+                "key_set": self.key is not None,
+                "started_at": self.started_at.isoformat(timespec="seconds"),
+                "thresholds": {
+                    "recognition": self.gallery.threshold,
+                    "pad": self.manager.settings.threshold,
+                },
+            }
+        )
 
     def settings_view(self) -> dict:
+        """Поточні налаштування модуля і розпізнавання для вкладки «Налаштування»."""
         st = self.manager.settings
         clf = self.manager.classifier
-        return jsonable({
-            "recognition_threshold": self.gallery.threshold, "pad_threshold": st.threshold,
-            "config": self.config_thresholds,
-            "challenge_count": st.challenge_count, "duration_s": st.duration_s,
-            "challenge_types": [CHALLENGE_LABELS[k][0] for k in st.challenge_types],
-            "challenge_types_short": [CHALLENGE_LABELS[k][1] for k in st.challenge_types],
-            "max_retries": st.max_retries, "session_timeout_s": st.session_timeout_s,
-            "classifier_file": self.classifier_path, "classifier_version": getattr(clf, "version", "unknown"),
-            "detector": getattr(self.pipeline.detector, "name", "?"),
-            "embedder": getattr(self.pipeline.embedder, "name", "?"),
-            "search": self.gallery.backend, "confirm_frames": self.monitor.confirm_frames,
-            "event_gap_s": self.monitor.event_gap_s,
-            "encryption": {"algorithm": "AES-256-GCM", "key_set": self.key is not None},
-            "data_dir": str(self.data_dir),
-        })
+        return jsonable(
+            {
+                "recognition_threshold": self.gallery.threshold,
+                "pad_threshold": st.threshold,
+                "config": self.config_thresholds,
+                "challenge_count": st.challenge_count,
+                "duration_s": st.duration_s,
+                "challenge_types": [CHALLENGE_LABELS[k][0] for k in st.challenge_types],
+                "challenge_types_short": [CHALLENGE_LABELS[k][1] for k in st.challenge_types],
+                "max_retries": st.max_retries,
+                "session_timeout_s": st.session_timeout_s,
+                "classifier_file": self.classifier_path,
+                "classifier_version": getattr(clf, "version", "unknown"),
+                "detector": getattr(self.pipeline.detector, "name", "?"),
+                "embedder": getattr(self.pipeline.embedder, "name", "?"),
+                "search": self.gallery.backend,
+                "confirm_frames": self.monitor.confirm_frames,
+                "event_gap_s": self.monitor.event_gap_s,
+                "encryption": {"algorithm": "AES-256-GCM", "key_set": self.key is not None},
+                "data_dir": str(self.data_dir),
+            }
+        )
 
     def update_settings(self, req: SettingsRequest) -> dict:
-        """Змінює пороги лише в пам'яті сервера; після перезапуску діють значення з configs/pad.yaml."""
+        """Змінює пороги лише в пам'яті; після перезапуску діють значення з configs/pad.yaml."""
         with self.lock:
-            rec = self.config_thresholds["recognition_threshold"] if req.reset else req.recognition_threshold
+            rec = (
+                self.config_thresholds["recognition_threshold"]
+                if req.reset
+                else req.recognition_threshold
+            )
             pad = self.config_thresholds["pad_threshold"] if req.reset else req.pad_threshold
             if rec is not None:
                 self.monitor.threshold = float(rec)
                 self.gallery.threshold = float(rec)
             if pad is not None:
                 self.manager.settings.threshold = float(pad)
-            log.info("пороги змінено в пам'яті: розпізнавання %s, атака %s", self.gallery.threshold,
-                     self.manager.settings.threshold)
+            log.info(
+                "пороги змінено в пам'яті: розпізнавання %s, атака %s",
+                self.gallery.threshold,
+                self.manager.settings.threshold,
+            )
         return self.settings_view()
 
     def person_exists(self, person_id: str) -> bool:
@@ -639,11 +747,20 @@ class PadService:
         return any(p["id"] == person_id for p in self.participants())
 
     def enroll_image(self, person_id: str, body: bytes, replace: bool = False) -> dict:
-        """Еталон з фото. Наявний еталон замінюється лише з явною згодою (replace=True), інакше 409."""
+        """Еталон з фото; наявний замінюється лише з явною згодою (replace=True), інакше 409."""
         person_id = check_pseudonym(person_id, "псевдонім")
+        if len(body) > MAX_BODY:
+            raise HTTPException(413, "фото більше 10 МБ")
         img = cv2.imdecode(np.frombuffer(body, np.uint8), cv2.IMREAD_COLOR) if body else None
         if img is None:
-            raise HTTPException(422, "очікується зображення JPEG або PNG")
+            raise HTTPException(422, "очікується зображення JPEG, PNG або BMP")
+        if min(img.shape[:2]) < MIN_IMAGE_SIDE:
+            h, w = img.shape[:2]
+            raise HTTPException(
+                422,
+                f"зображення {w}×{h} пікселів замале: потрібно не менше "
+                f"{MIN_IMAGE_SIDE}×{MIN_IMAGE_SIDE} пікселів",
+            )
         with self.lock:
             existed = self.person_exists(person_id)
             if existed and not replace:
@@ -660,6 +777,7 @@ class PadService:
     # ----- сеанси -----
 
     def create_session(self, req: SessionRequest) -> dict:
+        """Новий сеанс верифікації або запису набору даних."""
         manager = self.manager
         metadata: dict = {}
         if req.mode == "record":
@@ -670,58 +788,99 @@ class PadService:
             if not rec.consent:
                 raise HTTPException(422, "запис без письмової згоди учасника заборонено")
             if self.key is None:
-                raise HTTPException(409, "записи зберігаються лише зашифрованими: задайте ключ у "
-                                         "PAD_DATASET_KEY і перезапустіть сервер")
+                raise HTTPException(
+                    409,
+                    "записи зберігаються лише зашифрованими: задайте ключ у "
+                    "PAD_DATASET_KEY і перезапустіть сервер",
+                )
             attack = rec.presentation_type == "attack"
             if attack and not rec.swap_tool.strip():
                 raise HTTPException(422, "для атаки вкажіть інструмент підміни")
-            target = check_pseudonym(rec.target_face, "цільове обличчя") if rec.target_face.strip() else ""
-            claimed = req.claimed_person_id.strip() or (target if attack and target else participant)
+            target = (
+                check_pseudonym(rec.target_face, "цільове обличчя")
+                if rec.target_face.strip()
+                else ""
+            )
+            claimed = req.claimed_person_id.strip() or (
+                target if attack and target else participant
+            )
             sc = rec.scenario
             try:
-                settings = PadSettings.from_dict({**self.manager.settings.to_dict(),
-                                                  "challenge_types": list(dict.fromkeys(sc.challenge_types)),
-                                                  "challenge_count": sc.challenge_count,
-                                                  "duration_s": sc.duration_s})
+                settings = PadSettings.from_dict(
+                    {
+                        **self.manager.settings.to_dict(),
+                        "challenge_types": list(dict.fromkeys(sc.challenge_types)),
+                        "challenge_count": sc.challenge_count,
+                        "duration_s": sc.duration_s,
+                    }
+                )
             except (ValueError, TypeError) as exc:
                 raise HTTPException(422, f"сценарій викликів: {exc}") from exc
             # окремий SessionManager зі сценарієм сеансу; лічильник ідентифікаторів спільний
-            manager = SessionManager(self.manager.classifier, settings, verifier=self.manager.verifier,
-                                     features=self.manager.features)
+            manager = SessionManager(
+                self.manager.classifier,
+                settings,
+                verifier=self.manager.verifier,
+                features=self.manager.features,
+            )
             manager._ids = self.manager._ids
             metadata = {
-                "participant": participant, "consent": True, "consent_ref": rec.consent_ref.strip(),
+                "participant": participant,
+                "consent": True,
+                "consent_ref": rec.consent_ref.strip(),
                 "presentation_type": rec.presentation_type,
                 "swap_tool": rec.swap_tool.strip() if attack else "",
-                "target_face": target, "claimed_identity": claimed,
-                "conditions": {"lighting": rec.lighting, "webcam": rec.webcam.strip(),
-                               "source": rec.source.strip() or "browser", "resolution": None},
-                "scenario": {"challenge_types": settings.challenge_types,
-                             "challenge_count": settings.challenge_count, "duration_s": settings.duration_s},
-                "operator": req.operator_id, "interface": "web",
+                "target_face": target,
+                "claimed_identity": claimed,
+                "conditions": {
+                    "lighting": rec.lighting,
+                    "webcam": rec.webcam.strip(),
+                    "source": rec.source.strip() or "browser",
+                    "resolution": None,
+                },
+                "scenario": {
+                    "challenge_types": settings.challenge_types,
+                    "challenge_count": settings.challenge_count,
+                    "duration_s": settings.duration_s,
+                },
+                "operator": req.operator_id,
+                "interface": "web",
                 "recorded_at": datetime.now().isoformat(timespec="seconds"),
             }
-        claimed = check_pseudonym(metadata.get("claimed_identity") or req.claimed_person_id,
-                                  "заявлена особа")
+        claimed = check_pseudonym(
+            metadata.get("claimed_identity") or req.claimed_person_id, "заявлена особа"
+        )
 
         with self.lock:
             enrolled, source = self.load_enrolled(claimed)
             identity_threshold = None
             if req.mode == "verify":
-                # верифікація 1:1 неможлива без еталона: інакше s_enr = s_ref і будь-яка жива людина
-                # під незареєстрованим псевдонімом отримала б «справжнє подання»
+                # верифікація 1:1 неможлива без еталона: інакше s_enr = s_ref і будь-яка жива
+                # людина під незареєстрованим псевдонімом отримала б «справжнє подання»
                 if source == "locked":
-                    raise HTTPException(409, f"еталон {claimed} зашифровано: задайте PAD_DATASET_KEY "
-                                             "і перезапустіть сервер")
+                    raise HTTPException(
+                        409,
+                        f"еталон {claimed} зашифровано: задайте PAD_DATASET_KEY "
+                        "і перезапустіть сервер",
+                    )
                 if enrolled is None:
-                    raise HTTPException(404, f"особу {claimed} не зареєстровано: спершу додайте еталон")
+                    raise HTTPException(
+                        404, f"особу {claimed} не зареєстровано: спершу додайте еталон"
+                    )
                 # камера і конвеєр одні на робоче місце: друга перевірка паралельно не запускається
                 busy = self._active_verify()
                 if busy is not None:
-                    raise HTTPException(409, "Перевірка вже триває – дочекайтеся результату або зупиніть її")
+                    raise HTTPException(
+                        409, "Перевірка вже триває – дочекайтеся результату або зупиніть її"
+                    )
                 identity_threshold = self.gallery.threshold
-            s = manager.start_session(claimed, req.operator_id, enrolled, identity_threshold,
-                                      t_created=None if self.trust_client_time else self.clock())
+            s = manager.start_session(
+                claimed,
+                req.operator_id,
+                enrolled,
+                identity_threshold,
+                t_created=None if self.trust_client_time else self.clock(),
+            )
             code = f"{'VS' if req.mode == 'verify' else 'RS'}-{datetime.now():%Y-%m-%d}-{s.id:04d}"
             live = LiveSession(manager, s, req.mode, code, source, metadata, origin=req.origin)
             if req.mode == "record":
@@ -740,24 +899,30 @@ class PadService:
             return self.snapshot(live)
 
     def _active_verify(self) -> LiveSession | None:
-        """Активний сеанс верифікації; сеанс, що вичерпав граничну тривалість, спершу завершується."""
+        """Активний сеанс верифікації; сеанс, що вичерпав граничну тривалість, завершується."""
         now = None if self.trust_client_time else self.clock()
         for live in self.sessions.values():
             if live.mode != "verify" or live.cancelled or live.session.state.is_final:
                 continue
-            if now is not None and live.decision is None and live.manager.expire(live.session, now):
+            if (
+                now is not None
+                and live.decision is None
+                and live.manager.expire(live.session, now)
+            ):
                 self._finish(live)
                 continue
             return live
         return None
 
     def get(self, session_id: int) -> LiveSession:
+        """Сеанс за ідентифікатором; невідомий – HTTP 404."""
         live = self.sessions.get(session_id)
         if live is None:
             raise HTTPException(404, f"сеанс {session_id} не знайдено")
         return live
 
     def cancel(self, session_id: int) -> dict:
+        """Перериває сеанс і повертає його стан."""
         with self.lock:
             live = self.get(session_id)
             self._cancel(live)
@@ -768,13 +933,36 @@ class PadService:
             return
         live.cancelled = True
         live.frames, live.marks = [], []
+        if live.mode == "verify":
+            # журнал сеансу (ТЗ, п. 4.2.4.4) і для перерваного сеансу: виклики й ознаки до зупинки,
+            # оцінки немає, рішення «cancelled» (перевірку перервано)
+            s = live.session
+            attempts = list(s.attempts)
+            if s.challenges:
+                attempts.append([ch.summary() for ch in s.challenges[: s.index + 1]])
+            self._event(
+                "pad",
+                s.claimed_person_id,
+                None,
+                decision="cancelled",
+                score=None,
+                code=live.code,
+                origin=live.origin,
+                review=None,
+                reason="cancelled",
+                snapshot=live.snapshot,
+                attempts=jsonable(attempts),
+            )
+            log.info("сеанс %s перервано до рішення", live.code)
         if live.recorder is not None:
             live.recorder.abort()
             live.recorder = None
             log.warning("сеанс %s перервано, зашифровано лише відео", live.code)
 
     def _prune(self) -> None:
-        done = [sid for sid, lv in self.sessions.items() if lv.cancelled or lv.session.state.is_final]
+        done = [
+            sid for sid, lv in self.sessions.items() if lv.cancelled or lv.session.state.is_final
+        ]
         for sid in done[: max(0, len(self.sessions) - MAX_SESSIONS)]:
             del self.sessions[sid]
 
@@ -782,8 +970,15 @@ class PadService:
         """Рішення сформовано: затримка, журнал швидкодії, запис анотації (як DemoApp)."""
         s = live.session
         dec = s.decision.to_dict()
-        t_last_end = max((c["t_end"] for a in dec["explanation"]["attempts"] for c in a
-                          if c.get("t_end") is not None), default=None)
+        t_last_end = max(
+            (
+                c["t_end"]
+                for a in dec["explanation"]["attempts"]
+                for c in a
+                if c.get("t_end") is not None
+            ),
+            default=None,
+        )
         latency = {
             "decision_compute_ms": s.decision_latency_ms,
             "final_frame_ms": live.final_frame_ms,
@@ -791,8 +986,15 @@ class PadService:
         }
         dec["explanation"]["latency"] = latency
         live.decision = dec
-        self.stats.decisions.append({"session_id": s.id, "decision": dec["decision"], "score": dec["score"],
-                                     **latency, "duration_s": dec["explanation"]["duration_s"]})
+        self.stats.decisions.append(
+            {
+                "session_id": s.id,
+                "decision": dec["decision"],
+                "score": dec["score"],
+                **latency,
+                "duration_s": dec["explanation"]["duration_s"],
+            }
+        )
         log.info("сеанс %s: %s, оцінка %s", live.code, dec["decision"], dec["score"])
         if live.mode == "verify":
             # кадри сеансу лишаються в пам'яті для перегляду з журналу інцидентів
@@ -803,15 +1005,29 @@ class PadService:
                     _, old = self.memory_reviews.popitem(last=False)
                     old.frames, old.marks = [], []
                 review = live.code
-            self._event("pad", s.claimed_person_id, None, decision=dec["decision"], score=dec["score"],
-                        code=live.code, origin=live.origin, review=review,
-                        reason=dec["explanation"].get("reason"), snapshot=live.snapshot,
-                        # журнал сеансу (ТЗ, п. 4.2.4.4): типи і порядок викликів, результат перевірки, ознаки
-                        attempts=jsonable(dec["explanation"]["attempts"]))
+            self._event(
+                "pad",
+                s.claimed_person_id,
+                None,
+                decision=dec["decision"],
+                score=dec["score"],
+                code=live.code,
+                origin=live.origin,
+                review=review,
+                reason=dec["explanation"].get("reason"),
+                snapshot=live.snapshot,
+                # журнал сеансу (ТЗ, п. 4.2.4.4): типи і порядок викликів, результат перевірки,
+                # ознаки
+                attempts=jsonable(dec["explanation"]["attempts"]),
+            )
         if live.recorder is not None:
-            record = {"metadata": live.metadata, "settings": live.manager.settings.to_dict(),
-                      "embedder": getattr(self.pipeline.embedder, "name", "?"), "decision": dec,
-                      "annotation": {"reviewed": False}}
+            record = {
+                "metadata": live.metadata,
+                "settings": live.manager.settings.to_dict(),
+                "embedder": getattr(self.pipeline.embedder, "name", "?"),
+                "decision": dec,
+                "annotation": {"reviewed": False},
+            }
             live.recorder.finish(record)
             live.recorder = None
             log.info("запис збережено (AES-256-GCM): %s", live.record_name)
@@ -822,7 +1038,7 @@ class PadService:
         st = m.settings
         now = None
         if not self.trust_client_time and not live.cancelled:
-            now = self.clock()   # сеанс без нових кадрів теж завершується за граничною тривалістю
+            now = self.clock()  # сеанс без нових кадрів теж завершується за граничною тривалістю
             if live.decision is None and m.expire(s, now):
                 self._finish(live)
         status = m.status(s, now if now is not None and not s.state.is_final else None)
@@ -834,7 +1050,12 @@ class PadService:
         scores: list[float] = []
         if done:
             try:
-                scores = [float(x) for x in m.classifier.predict_batch(np.stack([c.features.values for c in done]))]
+                scores = [
+                    float(x)
+                    for x in m.classifier.predict_batch(
+                        np.stack([c.features.values for c in done])
+                    )
+                ]
             except Exception:  # оцінка лише для відображення, сеанс від неї не залежить
                 log.exception("попередня оцінка не обчислена")
         challenges = []
@@ -846,9 +1067,18 @@ class PadService:
             else:
                 cstate = "pending"
             score = c.score if c.score is not None else (scores[i] if i < len(scores) else None)
-            challenges.append({"type": c.type, "instruction": c.instruction(),
-                               "short": challenge_code({"type": c.type, "direction": getattr(c, "direction", None)}),
-                               "state": cstate, "score": score, "progress": c.progress()})
+            challenges.append(
+                {
+                    "type": c.type,
+                    "instruction": c.instruction(),
+                    "short": challenge_code(
+                        {"type": c.type, "direction": getattr(c, "direction", None)}
+                    ),
+                    "state": cstate,
+                    "score": score,
+                    "progress": c.progress(),
+                }
+            )
 
         cur = s.current if s.state in (SessionState.CHALLENGE, SessionState.FEATURES) else None
         measure = dict(cur.measures[-1]) if cur is not None and cur.measures else None
@@ -857,43 +1087,84 @@ class PadService:
 
         spans = []
         if s.decision is None:
-            spans += [(c["t_start"] - t0, c["t_end"] - t0) for a in s.attempts for c in a
-                      if c.get("t_start") is not None and c.get("t_end") is not None]
-            spans += [(c.t_start - t0, (c.t_end if c.t_end is not None else s.last_t) - t0)
-                      for c in s.challenges if c.t_start is not None]
+            spans += [
+                (c["t_start"] - t0, c["t_end"] - t0)
+                for a in s.attempts
+                for c in a
+                if c.get("t_start") is not None and c.get("t_end") is not None
+            ]
+            spans += [
+                (c.t_start - t0, (c.t_end if c.t_end is not None else s.last_t) - t0)
+                for c in s.challenges
+                if c.t_start is not None
+            ]
         else:
-            spans = [(c["t_start"] - t0, c["t_end"] - t0) for a in s.attempts for c in a
-                     if c.get("t_start") is not None and c.get("t_end") is not None]
+            spans = [
+                (c["t_start"] - t0, c["t_end"] - t0)
+                for a in s.attempts
+                for c in a
+                if c.get("t_start") is not None and c.get("t_end") is not None
+            ]
 
         decision = None
         if live.decision is not None:
             expl = {k: v for k, v in live.decision["explanation"].items() if k != "series"}
-            decision = {**{k: v for k, v in live.decision.items() if k != "explanation"}, "explanation": expl}
+            decision = {
+                **{k: v for k, v in live.decision.items() if k != "explanation"},
+                "explanation": expl,
+            }
 
-        return jsonable({
-            "id": s.id, "code": live.code, "mode": live.mode, "origin": live.origin, "state": state,
-            "state_text": WEB_STATE_TEXT.get(state) or STATE_TEXT.get(state, state),
-            "claimed_person_id": s.claimed_person_id, "enrolled": live.enrolled_source,
-            "status": status, "challenge_duration_s": cur.duration_s if cur is not None else st.duration_s,
-            "challenges": challenges, "measure": measure,
-            "features": done[-1].features.as_dict() if done else None,
-            "features_challenge": done[-1].instruction() if done else None,
-            "preliminary": ({"score": session_score(np.array(scores)), "n": len(scores),
-                             "count": len(s.challenges)} if scores and live.decision is None else None),
-            "series": {"t": [_r(v, 3) for v in t - t0], "s_ref": [_r(v) for v in s_ref],
-                       "s_enr": [_r(v) for v in s_enr]},
-            "spans": spans,
-            "settings": {"threshold": st.threshold, "before_s": st.before_s, "after_s": st.after_s,
-                         "min_coverage": st.min_coverage, "min_yaw_deg": st.min_yaw_deg,
-                         "min_shift": st.min_shift, "hold_s": st.hold_s,
-                         "challenge_count": st.challenge_count, "session_timeout_s": st.session_timeout_s},
-            "decision": decision,
-            "record_name": live.record_name,
-        })
+        return jsonable(
+            {
+                "id": s.id,
+                "code": live.code,
+                "mode": live.mode,
+                "origin": live.origin,
+                "state": state,
+                "state_text": WEB_STATE_TEXT.get(state) or STATE_TEXT.get(state, state),
+                "claimed_person_id": s.claimed_person_id,
+                "enrolled": live.enrolled_source,
+                "status": status,
+                "challenge_duration_s": cur.duration_s if cur is not None else st.duration_s,
+                "challenges": challenges,
+                "measure": measure,
+                "features": done[-1].features.as_dict() if done else None,
+                "features_challenge": done[-1].instruction() if done else None,
+                "preliminary": (
+                    {
+                        "score": session_score(np.array(scores)),
+                        "n": len(scores),
+                        "count": len(s.challenges),
+                    }
+                    if scores and live.decision is None
+                    else None
+                ),
+                "series": {
+                    "t": [_r(v, 3) for v in t - t0],
+                    "s_ref": [_r(v) for v in s_ref],
+                    "s_enr": [_r(v) for v in s_enr],
+                },
+                "spans": spans,
+                "settings": {
+                    "threshold": st.threshold,
+                    "before_s": st.before_s,
+                    "after_s": st.after_s,
+                    "min_coverage": st.min_coverage,
+                    "min_yaw_deg": st.min_yaw_deg,
+                    "min_shift": st.min_shift,
+                    "hold_s": st.hold_s,
+                    "challenge_count": st.challenge_count,
+                    "session_timeout_s": st.session_timeout_s,
+                },
+                "decision": decision,
+                "record_name": live.record_name,
+            }
+        )
 
     # ----- кадри і команди WebSocket -----
 
     def command(self, conn: StreamConnection, msg: dict) -> dict:
+        """Виконує текстову команду WebSocket (attach, enroll, monitor тощо)."""
         cmd = msg.get("cmd")
         with self.lock:
             if cmd == "attach":
@@ -918,8 +1189,12 @@ class PadService:
                     return {"type": "error", "message": "під час сеансу реєстрація недоступна"}
                 replace = msg.get("replace") is True
                 if not replace and self.person_exists(pid):
-                    return {"type": "error", "code": "person_exists", "person_id": pid,
-                            "message": f"особа {pid} уже є в базі; еталон не змінено"}
+                    return {
+                        "type": "error",
+                        "code": "person_exists",
+                        "person_id": pid,
+                        "message": f"особа {pid} уже є в базі; еталон не змінено",
+                    }
                 conn.session_id = None
                 conn.monitor = False
                 conn.enroll_id, conn.enroll_frames, conn.enroll_replace = pid, [], replace
@@ -933,7 +1208,10 @@ class PadService:
                     return {"type": "monitor_stopped"}
                 live = self.sessions.get(conn.session_id) if conn.session_id else None
                 if live is not None and not live.cancelled and not live.session.state.is_final:
-                    return {"type": "error", "message": "під час сеансу верифікації моніторинг недоступний"}
+                    return {
+                        "type": "error",
+                        "message": "під час сеансу верифікації моніторинг недоступний",
+                    }
                 conn.session_id = conn.enroll_id = None
                 conn.enroll_frames = []
                 conn.monitor = True
@@ -949,7 +1227,10 @@ class PadService:
                 self._cancel(live)
 
     def process_frame(self, conn: StreamConnection, t: float, payload: bytes) -> dict:
-        frame = cv2.imdecode(np.frombuffer(payload, np.uint8), cv2.IMREAD_COLOR) if payload else None
+        """Обробляє кадр з WebSocket у режимі з'єднання і повертає відповідь."""
+        frame = (
+            cv2.imdecode(np.frombuffer(payload, np.uint8), cv2.IMREAD_COLOR) if payload else None
+        )
         if frame is None:
             return {"type": "frame_error", "message": "кадр не розпізнано (очікується JPEG)"}
         self.last_frame_at = time.time()
@@ -963,13 +1244,18 @@ class PadService:
             active = live is not None and not live.cancelled and not live.session.state.is_final
             # еталон заявленої особи: якщо в кадрі кілька людей, сеанс стежить саме за нею
             target = live.session.enrolled if active else None
-            data, timings = self.pipeline.process(frame, t, landmarks=True,
-                                                  hands=active and needs_hands(live.session), target=target)
+            data, timings = self.pipeline.process(
+                frame, t, landmarks=True, hands=active and needs_hands(live.session), target=target
+            )
             session_ms = None
             if active:
                 if live.recorder is not None:
                     live.recorder.write(frame, t)
-                    live.metadata["conditions"]["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
+                    # роздільність відео – за першим кадром (наступні кадри SessionRecorder
+                    # масштабує до неї)
+                    cond = live.metadata["conditions"]
+                    if cond.get("resolution") is None:
+                        cond["resolution"] = f"{frame.shape[1]}x{frame.shape[0]}"
                 elif live.mode == "verify":
                     self._keep_frame(live, frame, t, data)
                 tp = time.perf_counter()
@@ -979,14 +1265,21 @@ class PadService:
                     live.final_frame_ms = session_ms
                     self._finish(live)
             self.stats.add(timings, session_ms)
-            msg = {"type": "frame", "t": t, "size": list(data.size),
-                   "face": None if data.face is None else np.round(data.face).astype(int).ravel(),
-                   "hand": None if data.hand is None else np.round(data.hand).astype(int).ravel(),
-                   "hands": [np.round(h).astype(int).ravel() for h in (data.hands or [])],
-                   "box": None, "timings": {k: round(v, 1) for k, v in timings.items()},
-                   "fps": round(self.stats.fps(), 1),
-                   "pad_ms": None if session_ms is None else round(timings["landmarks_ms"] + session_ms, 1),
-                   "check": self._check(data)}
+            msg = {
+                "type": "frame",
+                "t": t,
+                "size": list(data.size),
+                "face": None if data.face is None else np.round(data.face).astype(int).ravel(),
+                "hand": None if data.hand is None else np.round(data.hand).astype(int).ravel(),
+                "hands": [np.round(h).astype(int).ravel() for h in (data.hands or [])],
+                "box": None,
+                "timings": {k: round(v, 1) for k, v in timings.items()},
+                "fps": round(self.stats.fps(), 1),
+                "pad_ms": None
+                if session_ms is None
+                else round(timings["landmarks_ms"] + session_ms, 1),
+                "check": self._check(data),
+            }
             box = self.pipeline.last_box
             if box is not None:
                 msg["box"] = [*(float(v) for v in box.bbox), float(box.score)]
@@ -998,19 +1291,30 @@ class PadService:
         return jsonable(msg)
 
     def _label_faces(self, target) -> list[dict]:
-        """Усі впевнені обличчя кадру з найближчим еталоном бази: хто є в кадрі, крім заявленої особи."""
+        """Усі впевнені обличчя кадру з найближчим еталоном: хто в кадрі, крім заявленої особи."""
         found = self.pipeline.last_faces
         if not found:
             return []
         matches = self.gallery.search(np.stack([e for _, e in found]))
-        return [{"box": [float(v) for v in box.bbox], "person_id": m.person_id, "known": m.known,
-                 "similarity": m.similarity if math.isfinite(m.similarity) else None,
-                 "target": box is target} for (box, _), m in zip(found, matches)]
+        return [
+            {
+                "box": [float(v) for v in box.bbox],
+                "person_id": m.person_id,
+                "known": m.known,
+                "similarity": m.similarity if math.isfinite(m.similarity) else None,
+                "target": box is target,
+            }
+            for (box, _), m in zip(found, matches)
+        ]
 
     def _keep_frame(self, live: LiveSession, frame: np.ndarray, t: float, data) -> None:
         """Кадр сеансу верифікації для перегляду (зменшений JPEG у пам'яті) і знімок обличчя."""
-        if live.snapshot is None and data.embedding is not None and self.pipeline.last_box is not None \
-                and data.det_score >= self.manager.settings.min_det_score:
+        if (
+            live.snapshot is None
+            and data.embedding is not None
+            and self.pipeline.last_box is not None
+            and data.det_score >= self.manager.settings.min_det_score
+        ):
             live.snapshot = face_snapshot(frame, self.pipeline.last_box.bbox)
         if len(live.frames) >= REVIEW_MAX_FRAMES:
             return
@@ -1027,18 +1331,26 @@ class PadService:
                 yaw, pitch, _ = self.pipeline.verifier.head_pose(data.face, data.size)
             except Exception:  # кути лише для відображення
                 pass
-        return {"face_points": 0 if data.face is None else len(data.face),
-                "hand_points": 0 if data.hand is None else len(data.hand),
-                "hands": len(data.hands) if data.hands else (0 if data.hand is None else 1),
-                "yaw": yaw, "pitch": pitch, "det_score": data.det_score,
-                "embedding": data.embedding is not None}
+        return {
+            "face_points": 0 if data.face is None else len(data.face),
+            "hand_points": 0 if data.hand is None else len(data.hand),
+            "hands": len(data.hands) if data.hands else (0 if data.hand is None else 1),
+            "yaw": yaw,
+            "pitch": pitch,
+            "det_score": data.det_score,
+            "embedding": data.embedding is not None,
+        }
 
     def _enroll_step(self, conn: StreamConnection, data) -> dict:
         pid = conn.enroll_id
         if len(self.pipeline.last_faces) > 1:
             # еталон має належати одній людині: кадри з кількома обличчями не враховуються
-            return {"person_id": pid, "progress": len(conn.enroll_frames) / ENROLL_FRAMES, "done": False,
-                    "warning": "У кадрі кілька облич: під час реєстрації має бути лише одна особа"}
+            return {
+                "person_id": pid,
+                "progress": len(conn.enroll_frames) / ENROLL_FRAMES,
+                "done": False,
+                "warning": "У кадрі кілька облич: під час реєстрації має бути лише одна особа",
+            }
         conn.enroll_frames.append(data)
         n = len(conn.enroll_frames)
         if n < ENROLL_FRAMES:
@@ -1048,14 +1360,30 @@ class PadService:
         conn.enroll_id, conn.enroll_frames, conn.enroll_replace = None, [], False
         if not replace and self.person_exists(pid):
             # еталон з тим самим псевдонімом додано, поки збиралися кадри (наприклад, з фото)
-            return {"person_id": pid, "progress": 1.0, "done": True, "ok": False, "code": "person_exists",
-                    "message": f"особу {pid} тим часом додано до бази; еталон не змінено"}
+            return {
+                "person_id": pid,
+                "progress": 1.0,
+                "done": True,
+                "ok": False,
+                "code": "person_exists",
+                "message": f"особу {pid} тим часом додано до бази; еталон не змінено",
+            }
         if emb is None:
-            return {"person_id": pid, "progress": 1.0, "done": True, "ok": False,
-                    "message": "обличчя не виявлено з потрібною упевненістю, повторіть реєстрацію"}
+            return {
+                "person_id": pid,
+                "progress": 1.0,
+                "done": True,
+                "ok": False,
+                "message": "обличчя не виявлено з потрібною упевненістю, повторіть реєстрацію",
+            }
         existed = self.person_exists(pid)
         stored = self.store_embedding(pid, emb)
-        log.info("еталон %s зареєстровано (%s)%s", pid, stored, ", попередній замінено" if existed else "")
+        log.info(
+            "еталон %s зареєстровано (%s)%s",
+            pid,
+            stored,
+            ", попередній замінено" if existed else "",
+        )
         result = {"person_id": pid, "progress": 1.0, "done": True, "ok": True, "stored": stored}
         if existed:
             result["replaced"] = True
@@ -1074,20 +1402,35 @@ class PadService:
                 items[p["id"]] = emb
         self.gallery.replace(items)
         self.gallery_locked = locked
-        log.info("моніторинг: еталонів %d, не розшифровано %d (%s)", len(self.gallery), len(locked),
-                 self.gallery.backend)
+        log.info(
+            "моніторинг: еталонів %d, не розшифровано %d (%s)",
+            len(self.gallery),
+            len(locked),
+            self.gallery.backend,
+        )
 
     def monitor_status(self) -> dict:
         """База еталонів, поріг і журнал подій для вкладки «Моніторинг»."""
-        return jsonable({
-            "threshold": self.gallery.threshold, "backend": self.gallery.backend,
-            "ids": self.gallery.ids, "locked": self.gallery_locked,
-            "key_set": self.key is not None, "settings": self.monitor.to_dict(),
-            "events": self.incidents(),
-        })
+        return jsonable(
+            {
+                "threshold": self.gallery.threshold,
+                "backend": self.gallery.backend,
+                "ids": self.gallery.ids,
+                "locked": self.gallery_locked,
+                "key_set": self.key is not None,
+                "settings": self.monitor.to_dict(),
+                "events": self.incidents(),
+            }
+        )
 
-    def _event(self, kind: str, person_id: str | None, similarity: float | None,
-               snapshot: bytes | None = None, **extra) -> dict:
+    def _event(
+        self,
+        kind: str,
+        person_id: str | None,
+        similarity: float | None,
+        snapshot: bytes | None = None,
+        **extra,
+    ) -> dict:
         """Запис журналу інцидентів.
 
         level: alarm – невідома особа або атака, warn – перевірку не пройдено,
@@ -1097,15 +1440,30 @@ class PadService:
         now = datetime.now()
         ev_id = next(self._event_ids)
         if kind == "pad":
-            level = {"attack": "alarm", "failed": "warn", "bona_fide": "ok"}.get(extra.get("decision"), "warn")
+            # перевірку, перервану оператором або розривом зв'язку, лише записано в журнал
+            # (без сповіщення)
+            level = {
+                "attack": "alarm",
+                "failed": "warn",
+                "bona_fide": "ok",
+                "cancelled": "info",
+            }.get(extra.get("decision"), "warn")
         else:
             level = "alarm" if kind == "unknown" else "info"
         if snapshot is not None:
             self.snapshots[ev_id] = snapshot
             while len(self.snapshots) > MAX_SNAPSHOTS:
                 self.snapshots.popitem(last=False)
-        ev = {"id": ev_id, "time": now.strftime("%H:%M:%S"), "date": now.strftime("%Y-%m-%d"), "kind": kind,
-              "level": level, "person_id": person_id, "similarity": similarity, **extra}
+        ev = {
+            "id": ev_id,
+            "time": now.strftime("%H:%M:%S"),
+            "date": now.strftime("%Y-%m-%d"),
+            "kind": kind,
+            "level": level,
+            "person_id": person_id,
+            "similarity": similarity,
+            **extra,
+        }
         self._retain_event(ev)
         self._append_event(ev)
         return ev
@@ -1127,10 +1485,15 @@ class PadService:
                         event = json.loads(line)
                     except ValueError:
                         continue
-                    if (not isinstance(event, dict) or type(event.get("id")) is not int
-                            or event["id"] <= last_id
-                            or not all(isinstance(event.get(key), str)
-                                       for key in ("date", "time", "kind", "level"))):
+                    if (
+                        not isinstance(event, dict)
+                        or type(event.get("id")) is not int
+                        or event["id"] <= last_id
+                        or not all(
+                            isinstance(event.get(key), str)
+                            for key in ("date", "time", "kind", "level")
+                        )
+                    ):
                         continue
                     self._retain_event(event)
                     last_id = event["id"]
@@ -1146,7 +1509,9 @@ class PadService:
         line = (json.dumps(jsonable(metadata), ensure_ascii=False) + "\n").encode("utf-8")
         try:
             self.data_dir.mkdir(parents=True, exist_ok=True)
-            with open(self.incident_log, "a+b", opener=lambda path, flags: os.open(path, flags, 0o600)) as journal:
+            with open(
+                self.incident_log, "a+b", opener=lambda path, flags: os.open(path, flags, 0o600)
+            ) as journal:
                 if journal.seek(0, os.SEEK_END):
                     journal.seek(-1, os.SEEK_END)
                     if journal.read(1) != b"\n":
@@ -1161,21 +1526,33 @@ class PadService:
         events = list(self.events)
         if limit is not None:
             events = events[-limit:]
-        return jsonable([{**ev, "snapshot": ev["id"] in self.snapshots,
-                          "review": ev.get("review") if ev.get("review") in self.memory_reviews else None}
-                         for ev in events[::-1]])
+        return jsonable(
+            [
+                {
+                    **ev,
+                    "snapshot": ev["id"] in self.snapshots,
+                    "review": ev.get("review")
+                    if ev.get("review") in self.memory_reviews
+                    else None,
+                }
+                for ev in events[::-1]
+            ]
+        )
 
     def incident_snapshot(self, ev_id: int) -> bytes:
+        """Знімок обличчя події з пам'яті; немає – HTTP 404."""
         jpeg = self.snapshots.get(ev_id)
         if jpeg is None:
-            raise HTTPException(404, "знімка немає: зберігаються лише останні знімки і лише до перезапуску сервера")
+            raise HTTPException(
+                404, "знімка немає: зберігаються лише останні знімки і лише до перезапуску сервера"
+            )
         return jpeg
 
     def _held_identity(self, bbox) -> str | None:
         """Особа, яку щойно впізнали в рамці, що перекривається з bbox, або None."""
         best, best_iou = None, KNOWN_HOLD_IOU
         for pid, (_, kb) in self.known_boxes.items():
-            if pid not in self.gallery:   # еталон видалено: особа більше не «своя»
+            if pid not in self.gallery:  # еталон видалено: особа більше не «своя»
                 continue
             iou = box_iou(bbox, kb)
             if iou >= best_iou:
@@ -1190,14 +1567,19 @@ class PadService:
         розпізнавання. Інакше це нове невідоме обличчя з власним ключем «?N», тож двоє невідомих
         у кадрі дають дві події, а не одну.
         """
-        tracks = [(k, e) for k, e in self.presence.items()
-                  if k.startswith("?") and t - e["last"] <= self.monitor.event_gap_s]
+        tracks = [
+            (k, e)
+            for k, e in self.presence.items()
+            if k.startswith("?") and t - e["last"] <= self.monitor.event_gap_s
+        ]
         pairs = []
         for i, (bbox, emb) in enumerate(unknown):
             for k, e in tracks:
                 iou = box_iou(bbox, e["box"])
                 sim = cosine(emb, e["emb"])
-                score = (sim if sim >= self.gallery.threshold else 0.0) + (iou if iou >= UNKNOWN_TRACK_IOU else 0.0)
+                score = (sim if sim >= self.gallery.threshold else 0.0) + (
+                    iou if iou >= UNKNOWN_TRACK_IOU else 0.0
+                )
                 if score > 0:
                     pairs.append((score, i, k))
         keys: list[str | None] = [None] * len(unknown)
@@ -1229,9 +1611,14 @@ class PadService:
         for pid in [p for p, (tk, _) in self.known_boxes.items() if t - tk > KNOWN_HOLD_S]:
             del self.known_boxes[pid]
         for (box, emb), m in zip(found, matches):
-            face = {"box": [float(v) for v in box.bbox], "det_score": float(box.score),
-                    "person_id": m.person_id, "similarity": m.similarity, "known": m.known,
-                    "nearest": m.nearest}
+            face = {
+                "box": [float(v) for v in box.bbox],
+                "det_score": float(box.score),
+                "person_id": m.person_id,
+                "similarity": m.similarity,
+                "known": m.known,
+                "nearest": m.nearest,
+            }
             faces.append(face)
             sim = m.similarity if math.isfinite(m.similarity) else None
             if m.known:
@@ -1239,8 +1626,11 @@ class PadService:
             else:
                 held = self._held_identity(box.bbox)
                 if held is not None:
-                    # та сама людина на тому самому місці щойно була впізнана: поворот голови чи розмиття
-                    face.update(person_id=held, known=True, held=True, similarity=None, nearest=None)
+                    # та сама людина на тому самому місці щойно була впізнана:
+                    # поворот голови чи розмиття
+                    face.update(
+                        person_id=held, known=True, held=True, similarity=None, nearest=None
+                    )
                     sim = None
             if face["known"]:
                 pid = face["person_id"]
@@ -1253,7 +1643,8 @@ class PadService:
         for key, (box, emb, sim, face) in zip(keys, unknown):
             seen[key] = (sim, box.bbox, face)
             self.presence.setdefault(key, {"streak": 0, "last": t, "logged": False}).update(
-                emb=np.asarray(emb, dtype=np.float32), box=np.asarray(box.bbox, dtype=float))
+                emb=np.asarray(emb, dtype=np.float32), box=np.asarray(box.bbox, dtype=float)
+            )
 
         for key, entry in list(self.presence.items()):
             if key not in seen:
@@ -1263,32 +1654,64 @@ class PadService:
         for key, (sim, bbox, face) in seen.items():
             entry = self.presence.get(key)
             if entry is None or t - entry["last"] > st.event_gap_s:
-                entry = self.presence[key] = {**(entry or {}), "streak": 0, "last": t, "logged": False}
+                entry = self.presence[key] = {
+                    **(entry or {}),
+                    "streak": 0,
+                    "last": t,
+                    "logged": False,
+                }
             entry["streak"] += 1
             entry["last"] = t
             if entry["streak"] >= st.confirm_frames and not entry["logged"]:
                 entry["logged"] = True
                 known = face["known"]
-                self._event("known" if known else "unknown", face["person_id"], sim,
-                            snapshot=face_snapshot(frame, bbox), nearest=None if known else face["nearest"])
+                self._event(
+                    "known" if known else "unknown",
+                    face["person_id"],
+                    sim,
+                    snapshot=face_snapshot(frame, bbox),
+                    nearest=None if known else face["nearest"],
+                )
                 if not known:
                     log.warning("моніторинг: невідома особа, подібність %s", sim)
 
         if unknown:
             sims = [sim for _, _, sim, _ in unknown if sim is not None]
             self.unknown_seen = {"count": len(unknown), "similarity": max(sims) if sims else None}
-        held = any(k.startswith("?") and e["logged"] and t - e["last"] <= ALERT_HOLD_S
-                   for k, e in self.presence.items())
+        held = any(
+            k.startswith("?") and e["logged"] and t - e["last"] <= ALERT_HOLD_S
+            for k, e in self.presence.items()
+        )
         alert = dict(self.unknown_seen) if held else None
         h, w = frame.shape[:2]
-        return {"type": "frame", "t": t, "size": [w, h], "face": None, "hand": None, "hands": [], "box": None,
-                "timings": {k: round(v, 1) for k, v in timings.items()},
-                "fps": round(self.stats.fps(), 1), "pad_ms": None,
-                "check": {"face_points": 0, "hand_points": 0, "hands": 0, "yaw": None, "pitch": None,
-                          "det_score": faces[0]["det_score"] if faces else 0.0, "embedding": bool(faces)},
-                "monitor": {"faces": faces, "alert": alert, "threshold": self.gallery.threshold,
-                            "gallery": len(self.gallery),
-                            "events": self.incidents(EVENTS_IN_FRAME)}}
+        return {
+            "type": "frame",
+            "t": t,
+            "size": [w, h],
+            "face": None,
+            "hand": None,
+            "hands": [],
+            "box": None,
+            "timings": {k: round(v, 1) for k, v in timings.items()},
+            "fps": round(self.stats.fps(), 1),
+            "pad_ms": None,
+            "check": {
+                "face_points": 0,
+                "hand_points": 0,
+                "hands": 0,
+                "yaw": None,
+                "pitch": None,
+                "det_score": faces[0]["det_score"] if faces else 0.0,
+                "embedding": bool(faces),
+            },
+            "monitor": {
+                "faces": faces,
+                "alert": alert,
+                "threshold": self.gallery.threshold,
+                "gallery": len(self.gallery),
+                "events": self.incidents(EVENTS_IN_FRAME),
+            },
+        }
 
     # ----- записи набору даних -----
 
@@ -1296,7 +1719,9 @@ class PadService:
         if not self.recordings_dir.exists():
             return []
         dirs = [d for d in self.recordings_dir.iterdir() if d.is_dir()]
-        return sorted(dirs, key=lambda d: (_stamp_of(d.name) or f"{d.stat().st_mtime:020.3f}", d.name))
+        return sorted(
+            dirs, key=lambda d: (_stamp_of(d.name) or f"{d.stat().st_mtime:020.3f}", d.name)
+        )
 
     def _sessions(self) -> list[SessionRef]:
         """Сеанси записів: живі записи і сеанси імпортованих записів (підтеки <запис>_sNN)."""
@@ -1311,17 +1736,26 @@ class PadService:
         return ref
 
     def recordings(self) -> dict:
+        """Список записів набору даних і підсумок за учасниками."""
         if self.key is None:
-            raise HTTPException(409, "записи зашифровано: задайте PAD_DATASET_KEY і перезапустіть сервер")
+            raise HTTPException(
+                409, "записи зашифровано: задайте PAD_DATASET_KEY і перезапустіть сервер"
+            )
         rows = []
-        # S-NNNN – порядковий номер сеансу за часом запису (теки впорядковано за міткою часу в імені),
-        # тому новий запис номерів наявних не змінює
+        # S-NNNN – порядковий номер сеансу за часом запису (теки впорядковано за міткою часу
+        # в імені), тому новий запис номерів наявних не змінює
         for i, ref in enumerate(self._sessions(), start=1):
-            row = {"name": ref.uid, "id": session_number(i), "participant": ref.uid.split("_")[0],
-                   "layout": ref.layout, "recording": ref.recording.name, "reviewable": False}
+            row = {
+                "name": ref.uid,
+                "id": session_number(i),
+                "participant": ref.uid.split("_")[0],
+                "layout": ref.layout,
+                "recording": ref.recording.name,
+                "reviewable": False,
+            }
             enc = ref.annotation
             if not enc.exists():
-                row["status"] = "incomplete"   # сеанс перервано: є лише video.mp4.enc
+                row["status"] = "incomplete"  # сеанс перервано: є лише video.mp4.enc
                 rows.append(row)
                 continue
             try:
@@ -1339,24 +1773,33 @@ class PadService:
             duration = expl.get("duration_s")
             if duration is None and len(series_t) > 1:
                 duration = series_t[-1] - series_t[0]
-            row.update({
-                "participant": meta.get("participant", row["participant"]),
-                "presentation_type": meta.get("presentation_type"),
-                "swap_tool": meta.get("swap_tool", ""), "target_face": meta.get("target_face", ""),
-                "claimed_identity": meta.get("claimed_identity"),
-                "challenges": [challenge_code(c) for c in attempts[-1]],
-                "attempts": len(expl.get("attempts") or []),
-                "lighting": cond.get("lighting"), "resolution": cond.get("resolution"),
-                "webcam": cond.get("webcam"),
-                "duration_s": duration, "decision": dec.get("decision"),
-                "score": dec.get("score"),
-                "status": "failed" if dec.get("decision") == "failed" else ("reviewed" if reviewed else "pending"),
-                "note": rec.get("annotation", {}).get("note", ""),
-                "interface": meta.get("interface", "remote" if ref.layout == "imported" else "cli"),
-                "session_index": meta.get("session_index"),
-                "performed": sum(bool(c.get("performed")) for c in attempts[-1]),
-                "reviewable": True,
-            })
+            row.update(
+                {
+                    "participant": meta.get("participant", row["participant"]),
+                    "presentation_type": meta.get("presentation_type"),
+                    "swap_tool": meta.get("swap_tool", ""),
+                    "target_face": meta.get("target_face", ""),
+                    "claimed_identity": meta.get("claimed_identity"),
+                    "challenges": [challenge_code(c) for c in attempts[-1]],
+                    "attempts": len(expl.get("attempts") or []),
+                    "lighting": cond.get("lighting"),
+                    "resolution": cond.get("resolution"),
+                    "webcam": cond.get("webcam"),
+                    "duration_s": duration,
+                    "decision": dec.get("decision"),
+                    "score": dec.get("score"),
+                    "status": "failed"
+                    if dec.get("decision") == "failed"
+                    else ("reviewed" if reviewed else "pending"),
+                    "note": rec.get("annotation", {}).get("note", ""),
+                    "interface": meta.get(
+                        "interface", "remote" if ref.layout == "imported" else "cli"
+                    ),
+                    "session_index": meta.get("session_index"),
+                    "performed": sum(bool(c.get("performed")) for c in attempts[-1]),
+                    "reviewable": True,
+                }
+            )
             rows.append(row)
         complete = [r for r in rows if r.get("presentation_type")]
         summary = {
@@ -1364,13 +1807,20 @@ class PadService:
             "sessions": len(complete),
             "bona_fide": sum(r["presentation_type"] == "bona_fide" for r in complete),
             "attack": sum(r["presentation_type"] == "attack" for r in complete),
-            "tools": len({r["swap_tool"] for r in complete if r["presentation_type"] == "attack" and r["swap_tool"]}),
+            "tools": len(
+                {
+                    r["swap_tool"]
+                    for r in complete
+                    if r["presentation_type"] == "attack" and r["swap_tool"]
+                }
+            ),
             "targets": len({r["target_face"] for r in complete if r["target_face"]}),
             "reviewed": sum(r["status"] == "reviewed" for r in complete),
         }
         return jsonable({"rows": rows[::-1], "summary": summary})
 
     def review(self, name: str, req: ReviewRequest) -> dict:
+        """Зберігає позначку перевірки і примітку в анотації запису."""
         if self.key is None:
             raise HTTPException(409, "записи зашифровано: задайте PAD_DATASET_KEY")
         ref = self._find_session(name)
@@ -1379,9 +1829,14 @@ class PadService:
             raise HTTPException(409, "сеанс не завершено, анотації немає")
         with self.lock:
             rec = read_json_encrypted(enc, self.key)
-            rec["annotation"] = {"reviewed": req.reviewed, "note": req.note.strip(),
-                                 "reviewed_at": datetime.now().isoformat(timespec="seconds")}
-            data = json.dumps(rec, ensure_ascii=False, indent=1, default=_json_default).encode("utf-8")
+            rec["annotation"] = {
+                "reviewed": req.reviewed,
+                "note": req.note.strip(),
+                "reviewed_at": datetime.now().isoformat(timespec="seconds"),
+            }
+            data = json.dumps(rec, ensure_ascii=False, indent=1, default=_json_default).encode(
+                "utf-8"
+            )
             write_encrypted(ref.folder / "session.json", data, self.key)
         return {"name": name, "status": "reviewed" if req.reviewed else "pending"}
 
@@ -1396,21 +1851,33 @@ class PadService:
             t0 = live.session.t_started or 0.0
             frames = list(live.frames)
             marks = list(live.marks)
-            record = {"metadata": {"claimed_identity": live.session.claimed_person_id, "interface": "web",
-                                   "source": "monitor" if live.origin == "monitor" else "verify"},
-                      "settings": live.manager.settings.to_dict(), "decision": live.decision}
-        meta = build_meta(record, [t - t0 for t, _ in frames], uid=uid, layout="memory",
-                          frame_size=None)
+            record = {
+                "metadata": {
+                    "claimed_identity": live.session.claimed_person_id,
+                    "interface": "web",
+                    "source": "monitor" if live.origin == "monitor" else "verify",
+                },
+                "settings": live.manager.settings.to_dict(),
+                "decision": live.decision,
+            }
+        meta = build_meta(
+            record, [t - t0 for t, _ in frames], uid=uid, layout="memory", frame_size=None
+        )
         h, w = cv2.imdecode(np.frombuffer(frames[0][1], np.uint8), cv2.IMREAD_GRAYSCALE).shape[:2]
-        meta["frames"].update(width=w, height=h, marks=marks if len(marks) == len(frames) else None)
+        meta["frames"].update(
+            width=w, height=h, marks=marks if len(marks) == len(frames) else None
+        )
         meta["code"] = live.code
         return meta, [jpeg for _, jpeg in frames]
 
     def _prepared(self, uid: str) -> ReviewData:
         """Запис з data/recordings, підготовлений до перегляду (кеш LRU у пам'яті)."""
         if self.key is None:
-            raise HTTPException(409, "записи зашифровано: щоб переглянути сеанс, задайте PAD_DATASET_KEY "
-                                     "і перезапустіть сервер")
+            raise HTTPException(
+                409,
+                "записи зашифровано: щоб переглянути сеанс, задайте PAD_DATASET_KEY "
+                "і перезапустіть сервер",
+            )
         ref = self._find_session(uid)
         with self.review_lock:
             data = self.review_cache.get(uid)
@@ -1418,9 +1885,13 @@ class PadService:
                 self.review_cache.move_to_end(uid)
                 return data
             try:
-                data = prepare(ref, self.key, self.manager.classifier, self.manager.settings.threshold)
+                data = prepare(
+                    ref, self.key, self.manager.classifier, self.manager.settings.threshold
+                )
             except DecryptionError as exc:
-                raise HTTPException(409, f"запис не розшифровано: інший ключ або файл пошкоджено ({exc})") from exc
+                raise HTTPException(
+                    409, f"запис не розшифровано: інший ключ або файл пошкоджено ({exc})"
+                ) from exc
             except ReviewError as exc:
                 raise HTTPException(exc.status, str(exc)) from exc
             self.review_cache[uid] = data
@@ -1430,19 +1901,25 @@ class PadService:
             return data
 
     def is_memory_review(self, uid: str) -> bool:
+        """Чи є uid сеансом верифікації з кадрами в пам'яті."""
         with self.lock:
             return uid in self.memory_reviews
 
     def review_session(self, uid: str) -> dict:
+        """Дані сеансу для перегляду: з пам'яті або з запису."""
         mem = self._memory_review(uid)
         if mem is not None:
             return jsonable(mem[0])
         meta = self._prepared(uid).meta
         # той самий номер S-NNNN, що й у списку записів: зв'язок рядка списку з теками запису
-        number = next((session_number(i) for i, r in enumerate(self._sessions(), start=1) if r.uid == uid), None)
+        number = next(
+            (session_number(i) for i, r in enumerate(self._sessions(), start=1) if r.uid == uid),
+            None,
+        )
         return jsonable({**meta, "id": number})
 
     def review_frame(self, uid: str, index: int) -> bytes:
+        """Кадр index сеансу у JPEG; немає – HTTP 404."""
         with self.lock:
             live = self.memory_reviews.get(uid)
             if live is not None and live.frames:
@@ -1457,22 +1934,36 @@ class PadService:
 
 def review_marks(data, box, width: int) -> dict:
     """Точки Face Mesh (кожна четверта, як на живому відео), кисті і рамка обличчя
-    у координатах зменшеного кадру перегляду – щоб у записі сеансу було видно те саме, що під час нього."""
+    у координатах зменшеного кадру перегляду – щоб у записі сеансу було видно те саме,
+    що під час нього."""
     k = min(1.0, REVIEW_WIDTH / width)
-    pts = lambda a: np.round(np.asarray(a, dtype=float) * k).astype(int).ravel().tolist()  # noqa: E731
-    return {"face": None if data.face is None else pts(data.face[::4]),
-            "hands": [pts(h) for h in (data.hands or ([] if data.hand is None else [data.hand]))],
-            "box": None if box is None else [round(float(v) * k, 1) for v in box.bbox]}
+
+    def pts(a):
+        return np.round(np.asarray(a, dtype=float) * k).astype(int).ravel().tolist()
+
+    return {
+        "face": None if data.face is None else pts(data.face[::4]),
+        "hands": [pts(h) for h in (data.hands or ([] if data.hand is None else [data.hand]))],
+        "box": None if box is None else [round(float(v) * k, 1) for v in box.bbox],
+    }
 
 
 # ----- захист від запитів зі сторонніх сайтів -----
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
-MAX_BODY = 10 * 1024 * 1024           # фото для реєстрації – до 10 МБ (ТЗ)
-MAX_WS_MESSAGE = 8 * 1024 * 1024      # один кадр JPEG через WebSocket
-IMAGE_TYPES = ("image/jpeg", "image/png", "image/bmp", "image/webp", "application/octet-stream", "")
+MAX_BODY = 10 * 1024 * 1024  # фото для реєстрації – до 10 МБ (ТЗ)
+MIN_IMAGE_SIDE = 80  # фото для реєстрації – не менше 80×80 пікселів (ТЗ)
+MAX_WS_MESSAGE = 8 * 1024 * 1024  # один кадр JPEG через WebSocket
+IMAGE_TYPES = (
+    "image/jpeg",
+    "image/png",
+    "image/bmp",
+    "image/webp",
+    "application/octet-stream",
+    "",
+)
 SECURITY_HEADERS = {
-    "X-Frame-Options": "DENY",                       # інтерфейс не можна вбудувати в чужу сторінку
+    "X-Frame-Options": "DENY",  # інтерфейс не можна вбудувати в чужу сторінку
     "Content-Security-Policy": "frame-ancestors 'none'",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
@@ -1509,7 +2000,13 @@ def local_hosts(host: str, port: int, extra: list[str] | tuple = ()) -> set[str]
 
 TOKEN_COOKIE = "frs_token"
 #: запити без токена: вхід, вихід і доступні способи входу
-PUBLIC_API = {"/api/auth/login", "/api/auth/logout", "/api/auth/providers", "/api/auth/google/start", CALLBACK_PATH}
+PUBLIC_API = {
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/providers",
+    "/api/auth/google/start",
+    CALLBACK_PATH,
+}
 
 
 def request_token(headers, cookies) -> str | None:
@@ -1552,16 +2049,24 @@ def role_allows(role: str, method: str, path: str) -> bool:
 
 # ----- застосунок FastAPI -----
 
-def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth: Auth | None = None,
-               secure_cookies: bool = False) -> FastAPI:
+
+def create_app(
+    service: PadService,
+    allowed_hosts: set[str] | None = None,
+    auth: Auth | None = None,
+    secure_cookies: bool = False,
+) -> FastAPI:
     """Застосунок FastAPI з REST, WebSocket і односторінковим інтерфейсом з pad/web.
 
     allowed_hosts – допустимі значення заголовка Host (None – без перевірки, для тестів).
     auth – облікові записи і JWT (None – без входу, лише для модульних тестів API).
     secure_cookies – cookie з токеном лише через HTTPS (сервер запущено з TLS).
     """
-    app = FastAPI(title="FRS PAD", description="Прототип модуля виявлення атак підміни обличчя",
-                  version="0.2.0")
+    app = FastAPI(
+        title="FRS PAD",
+        description="Прототип модуля виявлення атак підміни обличчя",
+        version="0.2.0",
+    )
     app.state.service = service
     app.state.auth = auth
     app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
@@ -1585,8 +2090,10 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         if not host_ok(host):
             return denied("невідома адреса сервера", 400)
         if request.method not in SAFE_METHODS:
-            if not same_origin(request.headers.get("origin"), host) \
-                    or request.headers.get("sec-fetch-site") == "cross-site":
+            if (
+                not same_origin(request.headers.get("origin"), host)
+                or request.headers.get("sec-fetch-site") == "cross-site"
+            ):
                 log.warning("відхилено запит %s %s з іншого сайту", request.method, path)
                 return denied("запит з іншого сайту відхилено", 403)
             length = request.headers.get("content-length")
@@ -1599,17 +2106,28 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             except AuthError as exc:
                 return denied(str(exc), exc.status)
             if not role_allows(user.role, request.method, path):
-                log.warning("%s (%s): відмовлено в доступі до %s %s", user.email, user.role, request.method, path)
-                return denied(f"недостатньо прав: дія недоступна для ролі «{ROLE_TEXT[user.role]}»", 403)
+                log.warning(
+                    "%s (%s): відмовлено в доступі до %s %s",
+                    user.email,
+                    user.role,
+                    request.method,
+                    path,
+                )
+                return denied(
+                    f"недостатньо прав: дія недоступна для ролі «{ROLE_TEXT[user.role]}»", 403
+                )
             request.state.user = user
         response = await call_next(request)
         response.headers.update(SECURITY_HEADERS)
         if request.url.path.startswith("/static/"):
-            # браузер перевіряє ETag щоразу і після оновлення прототипу не бере старі app.js і style.css з кешу
+            # браузер перевіряє ETag щоразу і після оновлення прототипу не бере старі app.js
+            # і style.css з кешу
             response.headers.setdefault("Cache-Control", "no-cache")
         return response
 
-    def audit(request: Request, action: str, target: str = "", changes: dict | None = None) -> None:
+    def audit(
+        request: Request, action: str, target: str = "", changes: dict | None = None
+    ) -> None:
         if auth is not None:
             auth.audit(request.state.user, action, target, changes)
 
@@ -1625,9 +2143,18 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     def google_redirect(location: str) -> RedirectResponse:
         return RedirectResponse(location, status_code=303, headers={"Cache-Control": "no-store"})
 
-    def set_session_cookie(response: Response, token: str, secure: bool, max_age: int | None = None) -> None:
-        response.set_cookie(TOKEN_COOKIE, token, max_age=max_age, path="/",
-                            httponly=True, samesite="strict", secure=secure)
+    def set_session_cookie(
+        response: Response, token: str, secure: bool, max_age: int | None = None
+    ) -> None:
+        response.set_cookie(
+            TOKEN_COOKIE,
+            token,
+            max_age=max_age,
+            path="/",
+            httponly=True,
+            samesite="strict",
+            secure=secure,
+        )
 
     @app.get("/api/auth/providers")
     def auth_providers(request: Request):
@@ -1644,8 +2171,15 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             return google_redirect("/?auth_error=google_unavailable")
         location, cookie = google.start(auth.secret)
         response = google_redirect(location)
-        response.set_cookie(flow_cookie, cookie, max_age=FLOW_TTL_S, path=flow_path,
-                            httponly=True, samesite="lax", secure=google_secure)
+        response.set_cookie(
+            flow_cookie,
+            cookie,
+            max_age=FLOW_TTL_S,
+            path=flow_path,
+            httponly=True,
+            samesite="lax",
+            secure=google_secure,
+        )
         return response
 
     @app.get(CALLBACK_PATH)
@@ -1657,7 +2191,9 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         code = request.query_params.get("code")
         if request.query_params.get("error") == "access_denied":
             response = google_redirect("/?auth_error=google_cancelled")
-            response.delete_cookie(flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure)
+            response.delete_cookie(
+                flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure
+            )
             return response
         try:
             if not (cookie and state and code) or "error" in request.query_params:
@@ -1671,14 +2207,18 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             set_session_cookie(response, token, google_secure)
         except AuthError as exc:
             log.warning("вхід через Google відхилено: %s", exc)
-            response = google_redirect(f"/?auth_error={'google_locked' if exc.status == 429 else 'google_denied'}")
+            response = google_redirect(
+                f"/?auth_error={'google_locked' if exc.status == 429 else 'google_denied'}"
+            )
         except GoogleLoginDenied:
             log.warning("вхід через Google відхилено: недійсна відповідь Google")
             response = google_redirect("/?auth_error=google_denied")
         except (httpx.HTTPError, OSError) as exc:
             log.warning("не вдалося завершити вхід через Google: %s", type(exc).__name__)
             response = google_redirect("/?auth_error=google_unavailable")
-        response.delete_cookie(flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure)
+        response.delete_cookie(
+            flow_cookie, path=flow_path, httponly=True, samesite="lax", secure=google_secure
+        )
         return response
 
     @app.post("/api/auth/login")
@@ -1690,8 +2230,11 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             token, user, exp = await run_in_threadpool(auth.login, req.email, req.password)
         except AuthError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
-        response = JSONResponse({"user": user.public(), "expires_at": utc_expiry(exp), "token": token})
-        # без «запам'ятати» cookie живе до закриття браузера, токен – не довше 24 год у будь-якому разі
+        response = JSONResponse(
+            {"user": user.public(), "expires_at": utc_expiry(exp), "token": token}
+        )
+        # без «запам'ятати» cookie живе до закриття браузера, токен – не довше 24 год
+        # у будь-якому разі
         set_session_cookie(response, token, secure_cookies, auth.ttl_s if req.remember else None)
         return response
 
@@ -1700,7 +2243,9 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         if auth is not None:
             auth.logout(request_token(request.headers, request.cookies))
         response = JSONResponse({"ok": True})
-        response.delete_cookie(TOKEN_COOKIE, path="/", httponly=True, samesite="strict", secure=secure_cookies)
+        response.delete_cookie(
+            TOKEN_COOKIE, path="/", httponly=True, samesite="strict", secure=secure_cookies
+        )
         return response
 
     @app.get("/api/auth/me")
@@ -1733,9 +2278,13 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             raise HTTPException(409, "власний обліковий запис заблокувати не можна")
         # адміністратор не може випадково позбавити себе прав: роль змінює інший адміністратор
         if own and req.role is not None and req.role != me.role:
-            raise HTTPException(403, "свою роль змінити не можна: це може зробити інший адміністратор")
+            raise HTTPException(
+                403, "свою роль змінити не можна: це може зробити інший адміністратор"
+            )
         try:
-            user, changes = await run_in_threadpool(auth.store.update, email, req.role, req.active, req.password)
+            user, changes = await run_in_threadpool(
+                auth.store.update, email, req.role, req.active, req.password
+            )
         except AuthError as exc:
             raise HTTPException(exc.status, str(exc)) from exc
         if changes:
@@ -1762,7 +2311,7 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         if len(body) > MAX_BODY:
             raise HTTPException(413, "фото більше 10 МБ")
         if request.headers.get("content-type", "").split(";")[0].strip() not in IMAGE_TYPES:
-            raise HTTPException(415, "очікується зображення JPEG або PNG")
+            raise HTTPException(415, "очікується зображення JPEG, PNG або BMP")
         result = await run_in_threadpool(service.enroll_image, person_id, body, replace)
         changes = {"source": "photo", "stored": result["stored"]}
         if result.get("replaced"):
@@ -1778,7 +2327,7 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
         if req.mode == "verify" and user is not None and user.role == "researcher":
             raise HTTPException(403, "верифікація доступна адміністратору і оператору")
         if user is not None:
-            req.operator_id = user.email   # оператора визначає вхід до системи, а не тіло запиту
+            req.operator_id = user.email  # оператора визначає вхід до системи, а не тіло запиту
         return service.create_session(req)
 
     @app.get("/api/sessions/{session_id}")
@@ -1819,7 +2368,12 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     @app.delete("/api/persons/{person_id}")
     def delete_person(person_id: str, request: Request):
         result = service.delete_person(person_id)
-        audit(request, "person.delete", result["person_id"], {"deleted_files": result["deleted_files"]})
+        audit(
+            request,
+            "person.delete",
+            result["person_id"],
+            {"deleted_files": result["deleted_files"]},
+        )
         return result
 
     @app.get("/api/dashboard")
@@ -1836,8 +2390,10 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     def put_settings(req: SettingsRequest, request: Request):
         check_thresholds(req)
         with service.lock:
-            before = {"recognition_threshold": service.gallery.threshold,
-                      "pad_threshold": service.manager.settings.threshold}
+            before = {
+                "recognition_threshold": service.gallery.threshold,
+                "pad_threshold": service.manager.settings.threshold,
+            }
         result = service.update_settings(req)
         changes = {k: [v, result[k]] for k, v in before.items() if result[k] != v}
         if changes:
@@ -1863,9 +2419,13 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
             return
         memory = service.is_memory_review(uid)
         if user.role == "operator" and not memory:
-            raise HTTPException(403, "перегляд записів набору даних доступний адміністратору і досліднику")
+            raise HTTPException(
+                403, "перегляд записів набору даних доступний адміністратору і досліднику"
+            )
         if user.role == "researcher" and memory:
-            raise HTTPException(403, "перегляд сеансів верифікації доступний адміністратору і оператору")
+            raise HTTPException(
+                403, "перегляд сеансів верифікації доступний адміністратору і оператору"
+            )
 
     @app.get("/api/review/{uid}")
     def get_review(uid: str, request: Request):
@@ -1875,7 +2435,9 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
     @app.get("/api/review/{uid}/frame/{index}.jpg")
     def get_review_frame(uid: str, index: int, request: Request):
         review_allowed(request, uid)
-        return Response(service.review_frame(uid, index), media_type="image/jpeg", headers=NO_STORE)
+        return Response(
+            service.review_frame(uid, index), media_type="image/jpeg", headers=NO_STORE
+        )
 
     @app.websocket("/ws/stream")
     async def stream(ws: WebSocket):
@@ -1903,7 +2465,8 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
                 if msg["type"] == "websocket.disconnect":
                     break
                 if auth is not None:
-                    # вихід, блокування облікового запису і кінець строку токена діють і на відкритий потік
+                    # вихід, блокування облікового запису і кінець строку токена діють
+                    # і на відкритий потік
                     try:
                         user, _ = auth.decode(token)
                     except AuthError:
@@ -1931,9 +2494,19 @@ def create_app(service: PadService, allowed_hosts: set[str] | None = None, auth:
                         cmd = {}
                     cmd = cmd if isinstance(cmd, dict) else {}
                     if user is not None and user.role != "admin" and cmd.get("cmd") == "enroll":
-                        reply = {"type": "error", "message": "реєстрація еталона доступна лише адміністратору"}
-                    elif user is not None and user.role == "researcher" and cmd.get("cmd") == "monitor":
-                        reply = {"type": "error", "message": "моніторинг недоступний для ролі «дослідник»"}
+                        reply = {
+                            "type": "error",
+                            "message": "реєстрація еталона доступна лише адміністратору",
+                        }
+                    elif (
+                        user is not None
+                        and user.role == "researcher"
+                        and cmd.get("cmd") == "monitor"
+                    ):
+                        reply = {
+                            "type": "error",
+                            "message": "моніторинг недоступний для ролі «дослідник»",
+                        }
                     else:
                         reply = await run_in_threadpool(service.command, conn, cmd)
                 else:

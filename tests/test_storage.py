@@ -17,9 +17,23 @@ from pad.cli import load_enrolled
 from pad.dataset import build_from_recordings, read_csv, recording_files, rows_from_recording
 from pad.session import SessionManager
 from pad.settings import PadSettings
-from pad.storage import (KEY_ENV, MAGIC, NONCE_SIZE, DatasetKeyError, DecryptionError, decrypt_file,
-                         encrypt_file, find_embedding, load_embedding, load_key, load_key_if_set,
-                         read_encrypted, read_json_encrypted, save_embedding, write_encrypted)
+from pad.storage import (
+    KEY_ENV,
+    MAGIC,
+    NONCE_SIZE,
+    DatasetKeyError,
+    DecryptionError,
+    decrypt_file,
+    encrypt_file,
+    find_embedding,
+    load_embedding,
+    load_key,
+    load_key_if_set,
+    read_encrypted,
+    read_json_encrypted,
+    save_embedding,
+    write_encrypted,
+)
 from test_session import Actor, ConstClassifier, run
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -39,9 +53,15 @@ def env_key(monkeypatch, key):
 def recorded_session(tmp_path, key, participant="P01", kind="attack"):
     """Тека сеансу із зашифрованим session.json.enc, як після record_session.py."""
     s = run(SessionManager(ConstClassifier(0.9 if kind == "attack" else 0.1)), Actor())
-    rec = {"metadata": {"participant": participant, "presentation_type": kind,
-                        "swap_tool": "deep_live_cam" if kind == "attack" else ""},
-           "settings": PadSettings().to_dict(), "decision": json.loads(s.decision.to_json())}
+    rec = {
+        "metadata": {
+            "participant": participant,
+            "presentation_type": kind,
+            "swap_tool": "deep_live_cam" if kind == "attack" else "",
+        },
+        "settings": PadSettings().to_dict(),
+        "decision": json.loads(s.decision.to_json()),
+    }
     folder = tmp_path / "recordings" / f"{participant}_{kind}_20261017_120000"
     folder.mkdir(parents=True)
     return write_encrypted(folder / "session.json", json.dumps(rec).encode("utf-8"), key), s
@@ -65,7 +85,7 @@ def test_nonce_is_random(tmp_path, key):
     a = write_encrypted(tmp_path / "x.bin", b"same", key).read_bytes()
     b = write_encrypted(tmp_path / "x.bin", b"same", key).read_bytes()
     head = len(MAGIC) + NONCE_SIZE
-    assert a[len(MAGIC):head] != b[len(MAGIC):head] and a != b
+    assert a[len(MAGIC) : head] != b[len(MAGIC) : head] and a != b
 
 
 def test_wrong_key_is_rejected(tmp_path, key):
@@ -79,7 +99,7 @@ def test_renamed_or_modified_file_is_rejected(tmp_path, key):
     renamed = enc.with_name("video.mp4.enc")
     renamed.write_bytes(enc.read_bytes())
     with pytest.raises(DecryptionError):
-        read_encrypted(renamed, key)               # associated data – ім'я файлу
+        read_encrypted(renamed, key)  # associated data – ім'я файлу
     blob = bytearray(enc.read_bytes())
     blob[-20] ^= 1
     enc.write_bytes(bytes(blob))
@@ -113,7 +133,9 @@ def test_dataset_reads_encrypted_session_json(tmp_path, env_key):
     assert len(rows) == 3 and all(r["label"] == 1 for r in rows)
     assert rows[0]["session_uid"] == enc.parent.name
     for r, ch in zip(rows, s.challenges):
-        assert r["s_ref_during_min"] == pytest.approx(float(ch.features.as_dict()["s_ref_during_min"]), abs=1e-3)
+        assert r["s_ref_during_min"] == pytest.approx(
+            float(ch.features.as_dict()["s_ref_during_min"]), abs=1e-3
+        )
     with pytest.raises(DecryptionError):
         rows_from_recording(enc, key=os.urandom(32))
 
@@ -122,8 +144,10 @@ def test_build_from_mixed_recordings(tmp_path, env_key):
     enc, _ = recorded_session(tmp_path, env_key, "P01", "attack")
     plain = enc.parent.parent / "P02_bona_fide_20261017_120500" / "session.json"
     plain.parent.mkdir()
-    plain.write_bytes(read_encrypted(recorded_session(tmp_path / "tmp", env_key, "P02", "bona_fide")[0]))
-    (enc.parent / "session.json").write_bytes(read_encrypted(enc))   # розшифрована копія поруч
+    plain.write_bytes(
+        read_encrypted(recorded_session(tmp_path / "tmp", env_key, "P02", "bona_fide")[0])
+    )
+    (enc.parent / "session.json").write_bytes(read_encrypted(enc))  # розшифрована копія поруч
     assert recording_files(tmp_path / "recordings") == [enc, plain]
     rows = build_from_recordings(tmp_path / "recordings")
     assert len(rows) == 6
@@ -136,8 +160,14 @@ def test_demo_app_stores_only_encrypted_files(tmp_path, key):
     s = run(SessionManager(ConstClassifier(0.1)), Actor())
     pipeline = SimpleNamespace(embedder=SimpleNamespace(name="stub"))
     manager = SimpleNamespace(settings=PadSettings())
-    app = DemoApp(None, pipeline, manager, record_dir=tmp_path, dataset_key=key,
-                  metadata={"participant": "P01", "presentation_type": "bona_fide"})
+    app = DemoApp(
+        None,
+        pipeline,
+        manager,
+        record_dir=tmp_path,
+        dataset_key=key,
+        metadata={"participant": "P01", "presentation_type": "bona_fide"},
+    )
     app.session = s
     app.rec_path = tmp_path / "P01_bona_fide_20261017_120000"
     app.rec_path.mkdir()
@@ -171,17 +201,17 @@ def test_unfinished_session_video_is_encrypted(tmp_path, key):
 def test_embedding_round_trip(tmp_path, key):
     emb = np.random.default_rng(0).standard_normal(128).astype(np.float32)
     plain = tmp_path / "P01.npy"
-    np.save(plain, emb + 1)                        # відкритий файл попередньої реєстрації
+    np.save(plain, emb + 1)  # відкритий файл попередньої реєстрації
     enc = save_embedding(plain, emb, key)
     assert enc.name == "P01.npy.enc" and not plain.exists()
     assert emb.tobytes() not in enc.read_bytes()
     loaded = load_embedding(enc, key)
     assert loaded.dtype == np.float32 and np.array_equal(loaded, emb)
     assert find_embedding(plain) == enc
-    assert save_embedding(enc, emb, key) == enc    # шлях з .enc не дає .enc.enc
+    assert save_embedding(enc, emb, key) == enc  # шлях з .enc не дає .enc.enc
     with pytest.raises(DecryptionError, match="неправильний ключ"):
         load_embedding(enc, os.urandom(32))
-    other = enc.with_name("P02.npy.enc")           # ембединг прив'язано до псевдоніма
+    other = enc.with_name("P02.npy.enc")  # ембединг прив'язано до псевдоніма
     other.write_bytes(enc.read_bytes())
     with pytest.raises(DecryptionError):
         load_embedding(other, key)
@@ -194,7 +224,7 @@ def test_plain_embedding_and_missing_key(tmp_path, monkeypatch, key):
     assert find_embedding(tmp_path / "P01.npy") is None
     np.save(tmp_path / "P01.npy", emb)
     assert find_embedding(tmp_path / "P01.npy.enc") == tmp_path / "P01.npy"
-    assert np.array_equal(load_embedding(tmp_path / "P01.npy"), emb)   # відкритий .npy – без ключа
+    assert np.array_equal(load_embedding(tmp_path / "P01.npy"), emb)  # відкритий .npy – без ключа
     enc = save_embedding(tmp_path / "P02.npy", emb, key)
     with pytest.raises(DatasetKeyError, match="не задано"):
         load_embedding(enc)
@@ -228,8 +258,14 @@ def script(name, *args, key=None):
     env = {k: v for k, v in os.environ.items() if k != KEY_ENV}
     if key is not None:
         env[KEY_ENV] = base64.b64encode(key).decode()
-    return subprocess.run([sys.executable, str(ROOT / "scripts" / name), *map(str, args)], env=env,
-                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    return subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / name), *map(str, args)],
+        env=env,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=120,
+    )
 
 
 def test_build_dataset_script_on_encrypted_recordings(tmp_path, key):
@@ -249,7 +285,8 @@ def test_build_dataset_script_on_encrypted_recordings(tmp_path, key):
 def test_decrypt_recording_script(tmp_path, key):
     enc, _ = recorded_session(tmp_path, key)
     (enc.parent / "video.mp4.enc").write_bytes(
-        write_encrypted(tmp_path / "video.mp4", b"frames", key).read_bytes())
+        write_encrypted(tmp_path / "video.mp4", b"frames", key).read_bytes()
+    )
     res = script("decrypt_recording.py", "--new-key")
     assert res.returncode == 0 and len(base64.b64decode(res.stdout.strip())) == 32
     res = script("decrypt_recording.py", tmp_path / "recordings", key=key)
@@ -260,7 +297,10 @@ def test_decrypt_recording_script(tmp_path, key):
     assert res.returncode == 0, res.stderr
     view = tmp_path / "view" / enc.parent.name
     assert (view / "video.mp4").read_bytes() == b"frames"
-    assert json.loads((view / "session.json").read_text(encoding="utf-8"))["metadata"]["participant"] == "P01"
+    assert (
+        json.loads((view / "session.json").read_text(encoding="utf-8"))["metadata"]["participant"]
+        == "P01"
+    )
 
 
 def test_demo_script_encrypted_enrolled_needs_key(tmp_path, key):

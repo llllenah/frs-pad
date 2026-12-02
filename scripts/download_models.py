@@ -30,13 +30,16 @@ BASE = "https://github.com/opencv/opencv_zoo/raw/main/models/"
 MODELS = {
     "face_detection_yunet_2023mar.onnx": (
         "face_detection_yunet/face_detection_yunet_2023mar.onnx",
-        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+        "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+    ),
     "face_recognition_sface_2021dec_int8.onnx": (
         "face_recognition_sface/face_recognition_sface_2021dec_int8.onnx",
-        "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a"),
+        "2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a",
+    ),
     "face_recognition_sface_2021dec.onnx": (
         "face_recognition_sface/face_recognition_sface_2021dec.onnx",
-        "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79"),
+        "0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79",
+    ),
 }
 # випуск репозиторію з моделями, підготовленими export_models.py, і навченим класифікатором
 RELEASE = "https://github.com/llllenah/frs-pad/releases/download/models-v1/"
@@ -50,6 +53,7 @@ PREBUILT = {
 
 
 def sha256(path: Path) -> str:
+    """Контрольна сума SHA-256 файлу."""
     h = hashlib.sha256()
     with open(path, "rb") as fh:
         for chunk in iter(lambda: fh.read(1 << 20), b""):
@@ -58,12 +62,16 @@ def sha256(path: Path) -> str:
 
 
 def main() -> int:
+    """Точка входу: завантаження моделей і перевірка контрольних сум."""
     setup_console()
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--out", default=str(Path(__file__).resolve().parents[1] / "models"))
     ap.add_argument("--int8", action="store_true", help="також завантажити SFace INT8 (9,9 МБ)")
-    ap.add_argument("--prebuilt", action="store_true",
-                    help="MTCNN, MobileFaceNet INT8 і класифікатор з випуску репозиторію (без PyTorch)")
+    ap.add_argument(
+        "--prebuilt",
+        action="store_true",
+        help="MTCNN, MobileFaceNet INT8 і класифікатор з випуску репозиторію (без PyTorch)",
+    )
     args = ap.parse_args()
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -88,8 +96,10 @@ def main() -> int:
     from pad.mtcnn import MTCNN
 
     if not (MTCNN.available(out) and (out / "mobilefacenet_int8.onnx").exists()):
-        print("MTCNN і MobileFaceNet INT8 ще не підготовлено: запустіть scripts/export_models.py "
-              "у середовищі з PyTorch (README, розділ «Встановлення»)")
+        print(
+            "MTCNN і MobileFaceNet INT8 ще не підготовлено: запустіть scripts/export_models.py "
+            "у середовищі з PyTorch (README, розділ «Встановлення»)"
+        )
     return 0 if ok else 1
 
 

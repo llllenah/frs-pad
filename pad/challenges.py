@@ -22,8 +22,9 @@ class Challenge(ABC):
 
     type: str = ""
 
-    def __init__(self, duration_s: float = 5.0, consecutive_frames: int = 5,
-                 face_hold_s: float = 1.0):
+    def __init__(
+        self, duration_s: float = 5.0, consecutive_frames: int = 5, face_hold_s: float = 1.0
+    ):
         self.duration_s = duration_s
         self.consecutive_frames = consecutive_frames
         self.face_hold_s = face_hold_s
@@ -41,8 +42,13 @@ class Challenge(ABC):
         """Текст інструкції для користувача."""
 
     @abstractmethod
-    def measure(self, face: np.ndarray | None, hand: np.ndarray | None,
-                frame: FrameData, verifier: ChallengeVerifier) -> dict:
+    def measure(
+        self,
+        face: np.ndarray | None,
+        hand: np.ndarray | None,
+        frame: FrameData,
+        verifier: ChallengeVerifier,
+    ) -> dict:
         """Вимірює значення для одного кадру; ключ «ok» – чи виконано умову."""
 
     def _face_for(self, frame: FrameData) -> np.ndarray | None:
@@ -70,7 +76,9 @@ class Challenge(ABC):
         best = run = 0
         for m in self.measures:
             if m.get("held") and m.get("ok"):
-                continue  # кадр без точок, «утриманий» після виконання: серію не перериває, але й не подовжує
+                # кадр без точок, «утриманий» після виконання: серію не перериває
+                # і не подовжує
+                continue
             run = run + 1 if m.get("ok") else 0
             best = max(best, run)
         return best
@@ -115,9 +123,11 @@ class OcclusionChallenge(Challenge):
         self.type = f"cover_{side}"
 
     def instruction(self) -> str:
+        """Текст інструкції для половини обличчя або рота."""
         return self.INSTRUCTIONS[self.side]
 
     def measure(self, face, hand, frame, verifier) -> dict:
+        """Частка цільової ділянки, перекрита кистю, і чи виконано умову."""
         info = verifier.coverage_info(face, hand)
         # частка рахується від площі тієї частини обличчя, яку треба закрити: долоня закриває
         # лише 0,2–0,4 площі всього обличчя, тож поріг від усього обличчя для людей недосяжний
@@ -132,6 +142,7 @@ class OcclusionChallenge(Challenge):
         return info
 
     def summary(self) -> dict:
+        """Результат виклику з найбільшою досягнутою часткою перекриття."""
         s = super().summary()
         s["coverage"] = max((m["value"] for m in self.measures), default=0.0)
         return s
@@ -150,22 +161,31 @@ class HeadTurnChallenge(Challenge):
         self.min_yaw_deg = min_yaw_deg
 
     def instruction(self) -> str:
+        """Текст інструкції з напрямком повороту."""
         return "Поверніть голову " + ("ліворуч" if self.direction == "left" else "праворуч")
 
     def measure(self, face, hand, frame, verifier) -> dict:
+        """Кут повороту голови в кадрі і чи досягнуто порогу."""
         if frame.face is None:  # для повороту потрібні точки саме цього кадру
             # при повороті на 60° і більше Face Mesh втрачає обличчя в профіль: якщо перед цим
-            # кут уже перевищив поріг, такі кадри не переривають серію (не довше face_hold_s), але й
-            # не зараховуються – потрібні consecutive_frames кадрів з виміряним кутом
+            # кут уже перевищив поріг, такі кадри не переривають серію (не довше face_hold_s),
+            # але й не зараховуються – потрібні consecutive_frames кадрів з виміряним кутом
             last = next((m for m in reversed(self.measures) if m.get("yaw") is not None), None)
-            held = bool(last is not None and last["ok"] and frame.t - last["t"] <= self.face_hold_s)
+            held = bool(
+                last is not None and last["ok"] and frame.t - last["t"] <= self.face_hold_s
+            )
             return {"yaw": None, "ok": held, "held": True}
         yaw, pitch, roll = verifier.head_pose(frame.face, frame.size)
         sign = 1.0 if self.direction == "left" else -1.0
-        return {"yaw": yaw, "pitch": pitch, "roll": roll,
-                "ok": bool(np.isfinite(yaw) and sign * yaw >= self.min_yaw_deg)}
+        return {
+            "yaw": yaw,
+            "pitch": pitch,
+            "roll": roll,
+            "ok": bool(np.isfinite(yaw) and sign * yaw >= self.min_yaw_deg),
+        }
 
     def summary(self) -> dict:
+        """Результат виклику з напрямком і найбільшим кутом повороту."""
         s = super().summary()
         s["direction"] = self.direction
         yaws = [abs(m["yaw"]) for m in self.measures if m.get("yaw") is not None]
@@ -183,9 +203,11 @@ class HandSwipeChallenge(Challenge):
         self.min_shift = min_shift
 
     def instruction(self) -> str:
+        """Текст інструкції для проведення рукою."""
         return "Проведіть рукою перед обличчям"
 
     def measure(self, face, hand, frame, verifier) -> dict:
+        """Зміщення кисті відносно обличчя в кадрі."""
         return {"offset": verifier.hand_offset(face, hand), "ok": False}
 
     def is_performed(self, verifier: ChallengeVerifier | None = None) -> bool:
@@ -210,6 +232,7 @@ class HandSwipeChallenge(Challenge):
         return False
 
     def progress(self) -> float:
+        """Частка пройденого кистю шляху від 0 до 1."""
         offsets = [m["offset"] for m in self.measures if m.get("offset") is not None]
         if self.is_performed() or not offsets:
             return 1.0 if self.is_performed() else 0.0
@@ -218,9 +241,11 @@ class HandSwipeChallenge(Challenge):
 
 def make_challenge(kind: str, settings: PadSettings, rng) -> Challenge:
     """Створює виклик заданого типу з параметрами settings."""
-    common = {"duration_s": settings.duration_s,
-              "consecutive_frames": settings.consecutive_frames,
-              "face_hold_s": settings.face_hold_s}
+    common = {
+        "duration_s": settings.duration_s,
+        "consecutive_frames": settings.consecutive_frames,
+        "face_hold_s": settings.face_hold_s,
+    }
     if kind.startswith("cover_"):
         return OcclusionChallenge(kind.removeprefix("cover_"), settings.min_coverage, **common)
     if kind == "turn_head":
@@ -242,8 +267,9 @@ class ChallengeGenerator:
         self.settings = settings or PadSettings()
         self.rng = rng if rng is not None else secrets.SystemRandom()
 
-    def generate_types(self, n: int | None = None, types: list[str] | None = None,
-                       previous: str | None = None) -> list[str]:
+    def generate_types(
+        self, n: int | None = None, types: list[str] | None = None, previous: str | None = None
+    ) -> list[str]:
         """Повертає n типів викликів без двох однакових поспіль.
 
         previous – тип останнього виклику попередньої спроби, з якого не можна починати.
@@ -265,8 +291,11 @@ class ChallengeGenerator:
             prev = kind
         return result
 
-    def generate(self, n: int | None = None, types: list[str] | None = None,
-                 previous: str | None = None) -> list[Challenge]:
+    def generate(
+        self, n: int | None = None, types: list[str] | None = None, previous: str | None = None
+    ) -> list[Challenge]:
         """Повертає список об'єктів-викликів (метод generate на рисунку 3.10)."""
-        return [make_challenge(k, self.settings, self.rng)
-                for k in self.generate_types(n, types, previous)]
+        return [
+            make_challenge(k, self.settings, self.rng)
+            for k in self.generate_types(n, types, previous)
+        ]

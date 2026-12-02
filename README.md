@@ -113,6 +113,20 @@ python scripts/serve.py --classifier models/pad_logistic.json
 працював запис набору даних: `python scripts/decrypt_recording.py --new-key`. Без нього еталони
 лишаються лише в пам'яті сервера.
 
+Типово сервер слухає лише `127.0.0.1`. Для доступу з мережі потрібен сертифікат TLS:
+
+```bash
+python scripts/serve.py --host 0.0.0.0 --ssl-certfile cert.pem --ssl-keyfile key.pem
+```
+
+Без сертифіката на не-локальній адресі сервер не запускається (код виходу 2), бо пароль і
+відеопотік ішли б без шифрування. Для лабораторної перевірки заборону знімає прапорець
+`--allow-insecure-lan` (`PAD_ALLOW_INSECURE_LAN=1`); образ Docker задає його сам, бо
+`docker-compose.yml` публікує порт лише на `127.0.0.1`.
+
+Дані учасника, який відкликав згоду, видаляє `python scripts/forget_participant.py P05 --yes`
+(без `--yes` лише перелік), див. [docs/dataset.md](docs/dataset.md#видалення-даних-учасника).
+
 ## Конфігурація
 
 | Змінна | Призначення |
@@ -120,9 +134,10 @@ python scripts/serve.py --classifier models/pad_logistic.json
 | `PAD_ADMIN_EMAIL`, `PAD_ADMIN_PASSWORD` | перший адміністратор (лише якщо облікових записів ще немає) |
 | `PAD_JWT_SECRET` | ключ підпису токенів, не менше 32 байт |
 | `PAD_DATASET_KEY` | ключ AES-256 для еталонів і записів набору даних |
-| `LOG_LEVEL` | DEBUG, INFO, WARNING, ERROR, CRITICAL |
+| `LOG_LEVEL` | DEBUG, INFO, WARNING, ERROR, CRITICAL (невідоме значення – INFO з попередженням) |
 | `PAD_ALLOWED_HOSTS` | імена сервера для доступу з мережі |
 | `PAD_SSL_CERTFILE`, `PAD_SSL_KEYFILE` | сертифікат TLS – HTTPS і WSS |
+| `PAD_ALLOW_INSECURE_LAN` | `1` – дозволити не-локальну адресу без TLS (лише перевірка, Docker) |
 
 Параметри модуля (типи і кількість викликів, тривалість, пороги, моделі) – у
 [`configs/pad.yaml`](configs/pad.yaml). Опис API – http://localhost:8000/docs.

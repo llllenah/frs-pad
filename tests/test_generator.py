@@ -5,8 +5,12 @@ import secrets
 
 import pytest
 
-from pad.challenges import (ChallengeGenerator, HandSwipeChallenge, HeadTurnChallenge,
-                            OcclusionChallenge)
+from pad.challenges import (
+    ChallengeGenerator,
+    HandSwipeChallenge,
+    HeadTurnChallenge,
+    OcclusionChallenge,
+)
 from pad.settings import CHALLENGE_TYPES, PadSettings
 
 

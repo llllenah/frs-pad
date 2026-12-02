@@ -5,7 +5,8 @@
 замінюється обличчям цільової особи B. Виклики, часові мітки і поведінка
 лишаються з оригінального запису, тому анотація A підходить і для атаки.
 
-    python scripts/generate_attacks.py A.webm --source-video B.webm --source-annotation B.json -o A_as_B.avi
+    python scripts/generate_attacks.py A.webm --source-video B.webm --source-annotation B.json \\
+        -o A_as_B.avi
     python scripts/import_remote.py A_as_B.avi A.json --type attack --tool deep_live_cam --target B
 
 Справжній запис для набору спершу проходить той самий скрипт без підміни:
@@ -51,14 +52,21 @@ MIN_SCORE = 0.9
 
 
 def largest_face(detector: MTCNN, frame: np.ndarray):
+    """Найбільше обличчя в кадрі з достатньою впевненістю або None."""
     faces = [f for f in detector.detect(frame) if f.score >= MIN_SCORE]
     if not faces:
         return None
     return max(faces, key=lambda f: f.bbox[2] * f.bbox[3])  # рамка (x, y, w, h)
 
 
-def source_embedding(arcface: ArcFace, detector: MTCNN, image: Path | None = None,
-                     video: Path | None = None, annotation: dict | None = None, max_frames: int = 30) -> np.ndarray:
+def source_embedding(
+    arcface: ArcFace,
+    detector: MTCNN,
+    image: Path | None = None,
+    video: Path | None = None,
+    annotation: dict | None = None,
+    max_frames: int = 30,
+) -> np.ndarray:
     """Ембединг цільової особи: з фото або середнє по кадрах вікна реєстрації її відео."""
     frames = []
     if image is not None:
@@ -99,8 +107,14 @@ def times_path(video: Path) -> Path:
     return video.with_name(video.name + ".times.json")
 
 
-def swap_video(video: Path, out: Path, latent: np.ndarray | None, swapper: InSwapper | None,
-               detector: MTCNN | None, log=print) -> dict:
+def swap_video(
+    video: Path,
+    out: Path,
+    latent: np.ndarray | None,
+    swapper: InSwapper | None,
+    detector: MTCNN | None,
+    log=print,
+) -> dict:
     """Підміняє обличчя в кожному кадрі; latent=None – копія без підміни.
 
     Кожен кадр входу дає рівно один кадр виходу, а мітки часу кадрів оригіналу
@@ -115,7 +129,7 @@ def swap_video(video: Path, out: Path, latent: np.ndarray | None, swapper: InSwa
     fps_in = cap.get(cv2.CAP_PROP_FPS)
     if not fps_in or fps_in > 120:
         fps_in = 30.0
-    frames, times = [], []
+    times = []
     prev_t = -1.0
     i = swapped = 0
     started = time.perf_counter()
@@ -155,20 +169,31 @@ def swap_video(video: Path, out: Path, latent: np.ndarray | None, swapper: InSwa
 
 
 def main() -> int:
+    """Точка входу: офлайн-атака підміною обличчя на записі учасника."""
     setup_console()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("video", help="справжній запис учасника A (.webm або .mp4)")
     src = ap.add_mutually_exclusive_group(required=True)
-    src.add_argument("--passthrough", action="store_true",
-                     help="без підміни: копія справжнього запису з тими самими кадрами і кодеком")
+    src.add_argument(
+        "--passthrough",
+        action="store_true",
+        help="без підміни: копія справжнього запису з тими самими кадрами і кодеком",
+    )
     src.add_argument("--source-image", help="фото цільової особи B")
     src.add_argument("--source-video", help="справжній запис цільової особи B")
     ap.add_argument("--source-annotation", help="анотація запису B (береться вікно enroll)")
     ap.add_argument("-o", "--out", required=True, help="вихідне відео .avi (MJPG)")
     ap.add_argument("--models", default=str(ROOT / "models"), help="каталог з mtcnn_*.onnx")
-    ap.add_argument("--swap-models", default=str(ROOT / "models" / "swap"),
-                    help="каталог inswapper_128.onnx і w600k_r50.onnx (завантажуються, якщо немає)")
-    ap.add_argument("--cpu", action="store_true", help="не використовувати CUDA навіть за наявності")
+    ap.add_argument(
+        "--swap-models",
+        default=str(ROOT / "models" / "swap"),
+        help="каталог inswapper_128.onnx і w600k_r50.onnx (завантажуються, якщо немає)",
+    )
+    ap.add_argument(
+        "--cpu", action="store_true", help="не використовувати CUDA навіть за наявності"
+    )
     args = ap.parse_args()
     if args.passthrough:
         stats = swap_video(Path(args.video), Path(args.out), None, None, None)
@@ -182,13 +207,23 @@ def main() -> int:
     swapper = InSwapper(swap_dir / "inswapper_128.onnx", providers)
     print("провайдер:", swapper.session.get_providers()[0])
 
-    ann = json.loads(Path(args.source_annotation).read_text(encoding="utf-8")) if args.source_annotation else None
-    emb = source_embedding(arcface, detector,
-                           image=Path(args.source_image) if args.source_image else None,
-                           video=Path(args.source_video) if args.source_video else None, annotation=ann)
+    ann = (
+        json.loads(Path(args.source_annotation).read_text(encoding="utf-8"))
+        if args.source_annotation
+        else None
+    )
+    emb = source_embedding(
+        arcface,
+        detector,
+        image=Path(args.source_image) if args.source_image else None,
+        video=Path(args.source_video) if args.source_video else None,
+        annotation=ann,
+    )
     stats = swap_video(Path(args.video), Path(args.out), swapper.latent(emb), swapper, detector)
-    print(f"готово: {args.out}; кадрів {stats['frames']}, "
-          f"обличчя підмінено на {stats['swapped']} кадрах, {stats['seconds']} с")
+    print(
+        f"готово: {args.out}; кадрів {stats['frames']}, "
+        f"обличчя підмінено на {stats['swapped']} кадрах, {stats['seconds']} с"
+    )
     if stats["frames"] and stats["swapped"] / stats["frames"] < 0.5:
         print("увага: обличчя підмінено менше ніж на половині кадрів, перевірте відео")
     return 0

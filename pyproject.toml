@@ -7,6 +7,12 @@ requires-python = ">=3.10,<3.13"
 [tool.setuptools]
 packages = ["pad"]
 
+[tool.ruff]
+line-length = 99
+
+[tool.ruff.format]
+quote-style = "preserve"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

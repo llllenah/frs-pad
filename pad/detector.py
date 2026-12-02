@@ -42,13 +42,15 @@ def box_iou(a, b) -> float:
 def five_from_mesh(face: np.ndarray) -> np.ndarray:
     """5 точок у порядку шаблону ArcFace з 468 точок Face Mesh."""
     face = np.asarray(face, dtype=np.float32)
-    return np.stack([
-        (face[33] + face[133]) / 2,   # око ліворуч у кадрі
-        (face[362] + face[263]) / 2,  # око праворуч у кадрі
-        face[1],                      # кінчик носа
-        face[61],                     # кутик рота ліворуч у кадрі
-        face[291],                    # кутик рота праворуч у кадрі
-    ])
+    return np.stack(
+        [
+            (face[33] + face[133]) / 2,  # око ліворуч у кадрі
+            (face[362] + face[263]) / 2,  # око праворуч у кадрі
+            face[1],  # кінчик носа
+            face[61],  # кутик рота ліворуч у кадрі
+            face[291],  # кутик рота праворуч у кадрі
+        ]
+    )
 
 
 class FaceDetector(ABC):
@@ -66,14 +68,15 @@ class YuNetDetector(FaceDetector):
 
     name = "yunet"
 
-    def __init__(self, model_path: str | Path, score_threshold: float = 0.6,
-                 max_side: int = 480):
+    def __init__(self, model_path: str | Path, score_threshold: float = 0.6, max_side: int = 480):
         self.max_side = max_side
-        self.det = cv2.FaceDetectorYN.create(str(model_path), "", (320, 320),
-                                             score_threshold, 0.3, 50)
+        self.det = cv2.FaceDetectorYN.create(
+            str(model_path), "", (320, 320), score_threshold, 0.3, 50
+        )
         self._size = None
 
     def detect(self, frame_bgr: np.ndarray) -> list[FaceBox]:
+        """Обличчя в кадрі BGR: рамки, 5 точок і впевненість."""
         h, w = frame_bgr.shape[:2]
         k = min(1.0, self.max_side / max(h, w))
         img = cv2.resize(frame_bgr, (round(w * k), round(h * k))) if k < 1 else frame_bgr
@@ -84,8 +87,9 @@ class YuNetDetector(FaceDetector):
         _, faces = self.det.detect(img)
         result = []
         for f in faces if faces is not None else []:
-            result.append(FaceBox(bbox=f[:4] / k, landmarks5=f[4:14].reshape(5, 2) / k,
-                                  score=float(f[14])))
+            result.append(
+                FaceBox(bbox=f[:4] / k, landmarks5=f[4:14].reshape(5, 2) / k, score=float(f[14]))
+            )
         return result
 
 
@@ -98,6 +102,7 @@ class MeshDetector(FaceDetector):
         self.verifier = verifier
 
     def detect(self, frame_bgr: np.ndarray) -> list[FaceBox]:
+        """Рамка обличчя за точками Face Mesh (одне обличчя або порожній список)."""
         face, _ = self.verifier.detect(frame_bgr)
         if face is None:
             return []
@@ -106,8 +111,9 @@ class MeshDetector(FaceDetector):
         return [FaceBox(np.array([x0, y0, x1 - x0, y1 - y0]), five_from_mesh(face), 1.0)]
 
 
-def create_detector(model_path: str | Path | None, verifier=None, min_face: int = 40,
-                    max_side: int = 640) -> FaceDetector:
+def create_detector(
+    model_path: str | Path | None, verifier=None, min_face: int = 40, max_side: int = 640
+) -> FaceDetector:
     """MTCNN (каталог з mtcnn_*.onnx), YuNet (файл .onnx) або MeshDetector, якщо моделей немає."""
     if model_path:
         path = Path(model_path)
@@ -117,6 +123,9 @@ def create_detector(model_path: str | Path | None, verifier=None, min_face: int 
             return MTCNN(path, min_face=min_face, max_side=max_side)
         if path.is_file():
             return YuNetDetector(path)
-    log.warning("модель детектора %s не знайдено, обличчя шукається за Face Mesh "
-                "(запустіть scripts/download_models.py)", model_path)
+    log.warning(
+        "модель детектора %s не знайдено, обличчя шукається за Face Mesh "
+        "(запустіть scripts/download_models.py)",
+        model_path,
+    )
     return MeshDetector(verifier)

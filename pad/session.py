@@ -19,7 +19,12 @@ import numpy as np
 
 from .challenges import Challenge, ChallengeGenerator
 from .classifiers import AttackClassifier, session_score
-from .features import DriftFeatureExtractor, InsufficientDataError, l2_normalize, reference_embedding
+from .features import (
+    DriftFeatureExtractor,
+    InsufficientDataError,
+    l2_normalize,
+    reference_embedding,
+)
 from .settings import PadSettings
 from .structures import FrameData, SessionDecision, SessionState
 from .verifier import ChallengeVerifier
@@ -49,13 +54,20 @@ def failure_text(reason: str | None, limit: float) -> str:
 class VerificationSession:
     """Стан одного сеансу верифікації."""
 
-    def __init__(self, session_id: int, claimed_person_id, operator_id,
-                 enrolled: np.ndarray | None, identity_threshold: float | None = None):
+    def __init__(
+        self,
+        session_id: int,
+        claimed_person_id,
+        operator_id,
+        enrolled: np.ndarray | None,
+        identity_threshold: float | None = None,
+    ):
         self.id = session_id
         self.claimed_person_id = claimed_person_id
         self.operator_id = operator_id
         self.enrolled = l2_normalize(enrolled) if enrolled is not None else None
-        # перевірка 1:1: найменша подібність еталона сеансу до еталона з бази (None – не перевіряється)
+        # перевірка 1:1: найменша подібність еталона сеансу до еталона з бази
+        # (None – не перевіряється)
         self.identity_threshold = identity_threshold
         self.identity_similarity: float | None = None
         self.attempt_no = 1
@@ -91,25 +103,34 @@ class VerificationSession:
 class SessionManager:
     """Точка входу модуля: створює сеанси, отримує кадри, формує рішення."""
 
-    def __init__(self, classifier: AttackClassifier, settings: PadSettings | None = None,
-                 verifier: ChallengeVerifier | None = None,
-                 features: DriftFeatureExtractor | None = None,
-                 generator: ChallengeGenerator | None = None):
+    def __init__(
+        self,
+        classifier: AttackClassifier,
+        settings: PadSettings | None = None,
+        verifier: ChallengeVerifier | None = None,
+        features: DriftFeatureExtractor | None = None,
+        generator: ChallengeGenerator | None = None,
+    ):
         self.settings = (settings or PadSettings()).validate()
         self.classifier = classifier
         self.verifier = verifier or ChallengeVerifier()
         self.features = features or DriftFeatureExtractor(
-            self.settings.before_s, self.settings.after_s, self.settings.recovery_ratio)
+            self.settings.before_s, self.settings.after_s, self.settings.recovery_ratio
+        )
         self.generator = generator or ChallengeGenerator(self.settings)
         self.sessions: dict[int, VerificationSession] = {}
         self._ids = itertools.count(1)
 
     # ----- публічний інтерфейс (рисунок 3.10) -----
 
-    def start_session(self, person_id, operator_id=None,
-                      enrolled_embedding: np.ndarray | None = None,
-                      identity_threshold: float | None = None,
-                      t_created: float | None = None) -> VerificationSession:
+    def start_session(
+        self,
+        person_id,
+        operator_id=None,
+        enrolled_embedding: np.ndarray | None = None,
+        identity_threshold: float | None = None,
+        t_created: float | None = None,
+    ) -> VerificationSession:
         """Створює сеанс для заявленої особи. Перший кадр запускає фіксацію еталона.
 
         Якщо задано identity_threshold, після фіксації еталона сеансу перевіряється, що обличчя
@@ -119,8 +140,9 @@ class SessionManager:
         """
         if identity_threshold is not None and enrolled_embedding is None:
             raise ValueError("для перевірки 1:1 потрібен еталон заявленої особи")
-        s = VerificationSession(next(self._ids), person_id, operator_id, enrolled_embedding,
-                                identity_threshold)
+        s = VerificationSession(
+            next(self._ids), person_id, operator_id, enrolled_embedding, identity_threshold
+        )
         s.t_started = t_created
         self.sessions[s.id] = s
         return s
@@ -148,13 +170,18 @@ class SessionManager:
         score = session_score(scores)
         is_attack = score >= self.settings.threshold
         session.decision_latency_ms = (time.perf_counter() - t0) * 1000.0
-        self._enter(session, SessionState.ATTACK if is_attack else SessionState.BONA_FIDE,
-                    session.last_t)
+        self._enter(
+            session, SessionState.ATTACK if is_attack else SessionState.BONA_FIDE, session.last_t
+        )
         session.attempts.append([ch.summary() for ch in session.challenges])
         session.decision = SessionDecision(
-            session_id=session.id, decision=session.state.value, score=score,
-            is_attack=bool(is_attack), threshold=self.settings.threshold,
-            explanation=self._explanation(session))
+            session_id=session.id,
+            decision=session.state.value,
+            score=score,
+            is_attack=bool(is_attack),
+            threshold=self.settings.threshold,
+            explanation=self._explanation(session),
+        )
         return session.decision
 
     def status(self, session: VerificationSession, t: float | None = None) -> dict:
@@ -164,17 +191,28 @@ class SessionManager:
         limit = self.settings.session_timeout_s
         session_remaining = None
         if not st.is_final:
-            elapsed = t - session.t_started if t is not None and session.t_started is not None else 0.0
+            elapsed = (
+                t - session.t_started if t is not None and session.t_started is not None else 0.0
+            )
             session_remaining = max(0.0, limit - elapsed)
-        info = {"state": st.value, "attempt": session.attempt_no,
-                "max_attempts": self.settings.max_retries + 1, "remaining": None,
-                "session_remaining": session_remaining,
-                "progress": 0.0, "index": session.index, "count": len(session.challenges)}
+        info = {
+            "state": st.value,
+            "attempt": session.attempt_no,
+            "max_attempts": self.settings.max_retries + 1,
+            "remaining": None,
+            "session_remaining": session_remaining,
+            "progress": 0.0,
+            "index": session.index,
+            "count": len(session.challenges),
+        }
         if st in (SessionState.CREATED, SessionState.REFERENCE):
             info["instruction"] = "Дивіться прямо в камеру"
         elif st == SessionState.GENERATING:
-            info["instruction"] = (f"Новий набір дій (спроба {session.attempt_no})"
-                                   if session.attempt_no > 1 else "Приготуйтеся")
+            info["instruction"] = (
+                f"Новий набір дій (спроба {session.attempt_no})"
+                if session.attempt_no > 1
+                else "Приготуйтеся"
+            )
         elif st == SessionState.CHALLENGE and session.current is not None:
             ch = session.current
             info["instruction"] = ch.instruction()
@@ -185,7 +223,9 @@ class SessionManager:
             info["instruction"] = "Опустіть руку і дивіться прямо в камеру"
             info["progress"] = 1.0
         elif st == SessionState.FAILED:
-            info["instruction"] = "Перевірку не завершено: " + failure_text(session.failure_reason, limit)
+            info["instruction"] = "Перевірку не завершено: " + failure_text(
+                session.failure_reason, limit
+            )
         elif st == SessionState.ATTACK:
             info["instruction"] = "Виявлено ознаки підміни"
         elif st == SessionState.BONA_FIDE:
@@ -214,8 +254,9 @@ class SessionManager:
     def _fix_reference(self, s: VerificationSession, t: float) -> bool:
         window = [(e, sc) for (tt, e, sc) in s._ref_buffer if tt >= t - self.settings.reference_s]
         good = sum(1 for _, sc in window if sc >= self.settings.min_det_score)
-        ref = reference_embedding([e for e, _ in window], [sc for _, sc in window],
-                                  self.settings.min_det_score)
+        ref = reference_embedding(
+            [e for e, _ in window], [sc for _, sc in window], self.settings.min_det_score
+        )
         if ref is None or good < MIN_REFERENCE_FRAMES:
             return False
         s.reference = ref
@@ -260,9 +301,13 @@ class SessionManager:
         if s.state == SessionState.GENERATING:
             if not s.challenges:
                 prev = s.attempts[-1][-1]["challenge_type"] if s.attempts else None
-                s.challenges = self.generator.generate(st.challenge_count, st.challenge_types, prev)
+                s.challenges = self.generator.generate(
+                    st.challenge_count, st.challenge_types, prev
+                )
                 s.index = 0
-            wait = st.before_s if s.attempt_no > 1 else 0.0  # чисте вікно «до» після невдалої спроби
+            wait = (
+                st.before_s if s.attempt_no > 1 else 0.0
+            )  # чисте вікно «до» після невдалої спроби
             if t - s.t_state >= wait:
                 self._enter(s, SessionState.CHALLENGE, t)
             return
@@ -298,15 +343,21 @@ class SessionManager:
                 self.decide(s)
 
     def expire(self, s: VerificationSession, now: float) -> bool:
-        """Сеанс разом із повторами вичерпав граничну тривалість: рішення «failed», причина timeout."""
-        if s.state.is_final or s.t_started is None or now - s.t_started < self.settings.session_timeout_s:
+        """Сеанс разом із повторами вичерпав граничну тривалість: «failed», причина timeout."""
+        if (
+            s.state.is_final
+            or s.t_started is None
+            or now - s.t_started < self.settings.session_timeout_s
+        ):
             return False
         t = s.t_started + self.settings.session_timeout_s
         s.last_t = t
         self._fail(s, t, "timeout")
         return True
 
-    def _not_performed(self, s: VerificationSession, t: float, reason: str = "not_performed") -> None:
+    def _not_performed(
+        self, s: VerificationSession, t: float, reason: str = "not_performed"
+    ) -> None:
         """Спробу не зараховано: новий набір дій або, якщо повтори вичерпано, «failed».
 
         reason – причина на випадок вичерпаних повторів: not_performed (дію не виконано) або
@@ -322,8 +373,14 @@ class SessionManager:
         else:
             self._fail(s, t, reason, attempt_logged=True)
 
-    def _fail(self, s: VerificationSession, t: float, reason: str, detail: str | None = None,
-              attempt_logged: bool = False) -> None:
+    def _fail(
+        self,
+        s: VerificationSession,
+        t: float,
+        reason: str,
+        detail: str | None = None,
+        attempt_logged: bool = False,
+    ) -> None:
         if s.challenges and not attempt_logged:
             s.attempts.append([ch.summary() for ch in s.challenges[: s.index + 1]])
         s.failure_reason = reason
@@ -332,9 +389,14 @@ class SessionManager:
         expl["reason"] = reason
         if detail:
             expl["detail"] = detail
-        s.decision = SessionDecision(session_id=s.id, decision="failed", score=None,
-                                     is_attack=None, threshold=self.settings.threshold,
-                                     explanation=expl)
+        s.decision = SessionDecision(
+            session_id=s.id,
+            decision="failed",
+            score=None,
+            is_attack=None,
+            threshold=self.settings.threshold,
+            explanation=expl,
+        )
 
     def _explanation(self, s: VerificationSession) -> dict:
         t, s_ref, s_enr = s.series_arrays()

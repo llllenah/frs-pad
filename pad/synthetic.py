@@ -18,7 +18,15 @@ import numpy as np
 from .challenges import ChallengeGenerator
 from .features import FEATURE_NAMES, DriftFeatureExtractor, l2_normalize
 from .settings import PadSettings
-from .verifier import CHEEK_IMG_LEFT, CHEEK_IMG_RIGHT, CHIN, FOREHEAD, NOSE_TIP, POSE_IDX, POSE_MODEL
+from .verifier import (
+    CHEEK_IMG_LEFT,
+    CHEEK_IMG_RIGHT,
+    CHIN,
+    FOREHEAD,
+    NOSE_TIP,
+    POSE_IDX,
+    POSE_MODEL,
+)
 
 # ----- ключові точки -----
 
@@ -39,8 +47,9 @@ def _face_cloud(seed: int = 0) -> np.ndarray:
     ang = rng.uniform(0, 2 * np.pi, n)
     rad = np.sqrt(rng.uniform(0, 1, n))
     rad[: n // 3] = 1.0  # третина точок на контурі овалу
-    pts = np.stack([330 * rad * np.cos(ang), -20 + 400 * rad * np.sin(ang),
-                    150 + 60 * rad ** 2], axis=1)
+    pts = np.stack(
+        [330 * rad * np.cos(ang), -20 + 400 * rad * np.sin(ang), 150 + 60 * rad**2], axis=1
+    )
     pts[FOREHEAD] = [0, -420, 210]
     pts[CHIN] = [0, 380, 120]
     pts[CHEEK_IMG_LEFT] = [-330, 0, 210]
@@ -54,10 +63,16 @@ def _face_cloud(seed: int = 0) -> np.ndarray:
 _CLOUD = _face_cloud()
 
 
-def synthetic_face(yaw: float = 0.0, pitch: float = 0.0, roll: float = 0.0,
-                   size: tuple[int, int] = (1280, 720), center: tuple[float, float] | None = None,
-                   face_width_px: float = 260.0, noise_px: float = 0.0,
-                   rng: np.random.Generator | None = None) -> np.ndarray:
+def synthetic_face(
+    yaw: float = 0.0,
+    pitch: float = 0.0,
+    roll: float = 0.0,
+    size: tuple[int, int] = (1280, 720),
+    center: tuple[float, float] | None = None,
+    face_width_px: float = 260.0,
+    noise_px: float = 0.0,
+    rng: np.random.Generator | None = None,
+) -> np.ndarray:
     """Точки обличчя (468, 2), отримані проєкцією 3D-моделі з камерою f = ширина кадру."""
     w, h = size
     cx, cy = center if center is not None else (w / 2, h / 2)
@@ -119,8 +134,13 @@ def embedding_with_similarity(ref: np.ndarray, s: float, rng: np.random.Generato
 
 # ----- ряди подібності -----
 
-DIP_DEPTH = {"cover_left": (0.25, 0.60), "cover_right": (0.25, 0.60),
-             "cover_mouth": (0.20, 0.50), "turn_head": (0.15, 0.45), "hand_swipe": (0.10, 0.35)}
+DIP_DEPTH = {
+    "cover_left": (0.25, 0.60),
+    "cover_right": (0.25, 0.60),
+    "cover_mouth": (0.20, 0.50),
+    "turn_head": (0.15, 0.45),
+    "hand_swipe": (0.10, 0.35),
+}
 
 
 def _smoothstep(x):
@@ -128,9 +148,15 @@ def _smoothstep(x):
     return x * x * (3 - 2 * x)
 
 
-def simulate_challenge_series(kind: str, attack: bool, rng: np.random.Generator,
-                              subject: dict | None = None, fps: float = 30.0,
-                              before_s: float = 1.0, after_s: float = 1.5) -> dict:
+def simulate_challenge_series(
+    kind: str,
+    attack: bool,
+    rng: np.random.Generator,
+    subject: dict | None = None,
+    fps: float = 30.0,
+    before_s: float = 1.0,
+    after_s: float = 1.5,
+) -> dict:
     """Ряди t, s_ref, s_enr для одного виклику (t = 0 – початок, t_end – кінець виклику)."""
     subject = subject or {"k_enr": 0.75, "noise": 0.012}
     during = rng.uniform(1.2, 3.0) + 0.5 if kind != "hand_swipe" else rng.uniform(0.8, 2.0)
@@ -186,9 +212,13 @@ def simulate_challenge_series(kind: str, attack: bool, rng: np.random.Generator,
     return {"t": t, "s_ref": s_ref, "s_enr": s_enr, "t_start": 0.0, "t_end": during}
 
 
-def make_synthetic_dataset(n_subjects: int = 6, sessions_per_class: int = 8, seed: int = 42,
-                           settings: PadSettings | None = None,
-                           species: str = "synthetic_swap") -> list[dict]:
+def make_synthetic_dataset(
+    n_subjects: int = 6,
+    sessions_per_class: int = 8,
+    seed: int = 42,
+    settings: PadSettings | None = None,
+    species: str = "synthetic_swap",
+) -> list[dict]:
     """Синтетичний набір: рядки з ознаками викликів, мітками і учасниками.
 
     Кожен учасник має сеанси справжніх подань і атак; у сеансі – challenge_count
@@ -200,19 +230,35 @@ def make_synthetic_dataset(n_subjects: int = 6, sessions_per_class: int = 8, see
     extractor = DriftFeatureExtractor(settings.before_s, settings.after_s, settings.recovery_ratio)
     rows: list[dict] = []
     for si in range(n_subjects):
-        subject = {"id": f"S{si + 1:02d}", "k_enr": rng.uniform(0.65, 0.85),
-                   "noise": rng.uniform(0.008, 0.02)}
+        subject = {
+            "id": f"S{si + 1:02d}",
+            "k_enr": rng.uniform(0.65, 0.85),
+            "noise": rng.uniform(0.008, 0.02),
+        }
         for label in (0, 1):
             for k in range(sessions_per_class):
                 session_uid = f"{subject['id']}_{'atk' if label else 'bf'}_{k:02d}"
                 for order, kind in enumerate(gen.generate_types(settings.challenge_count)):
-                    ser = simulate_challenge_series(kind, bool(label), rng, subject,
-                                                    before_s=settings.before_s,
-                                                    after_s=settings.after_s)
-                    fv = extractor.extract_series(ser["t"], ser["s_ref"], ser["s_enr"],
-                                                  ser["t_start"], ser["t_end"])
-                    rows.append({"subject": subject["id"], "session_uid": session_uid,
-                                 "label": label, "pai_species": species if label else "",
-                                 "challenge_type": kind, "order": order,
-                                 **dict(zip(FEATURE_NAMES, map(float, fv.values)))})
+                    ser = simulate_challenge_series(
+                        kind,
+                        bool(label),
+                        rng,
+                        subject,
+                        before_s=settings.before_s,
+                        after_s=settings.after_s,
+                    )
+                    fv = extractor.extract_series(
+                        ser["t"], ser["s_ref"], ser["s_enr"], ser["t_start"], ser["t_end"]
+                    )
+                    rows.append(
+                        {
+                            "subject": subject["id"],
+                            "session_uid": session_uid,
+                            "label": label,
+                            "pai_species": species if label else "",
+                            "challenge_type": kind,
+                            "order": order,
+                            **dict(zip(FEATURE_NAMES, map(float, fv.values))),
+                        }
+                    )
     return rows

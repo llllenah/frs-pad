@@ -3,12 +3,18 @@
 import numpy as np
 import pytest
 
-from pad.classifiers import (LogisticClassifier, ThresholdClassifier, load_classifier,
-                             session_score)
+from pad.classifiers import LogisticClassifier, ThresholdClassifier, load_classifier, session_score
 from pad.dataset import to_arrays
 from pad.features import FEATURE_NAMES
-from pad.metrics import (apcer_bpcer, auc, bpcer_at_apcer, eer, evaluate, rates_from_decisions,
-                         threshold_for_bpcer)
+from pad.metrics import (
+    apcer_bpcer,
+    auc,
+    bpcer_at_apcer,
+    eer,
+    evaluate,
+    rates_from_decisions,
+    threshold_for_bpcer,
+)
 from pad.synthetic import make_synthetic_dataset
 
 
@@ -18,6 +24,7 @@ def data():
 
 
 # ----- класифікатори -----
+
 
 def test_threshold_classifier_is_monotone_and_bounded():
     clf = ThresholdClassifier("s_ref_during_min", threshold=0.6, scale=0.05)
@@ -49,15 +56,21 @@ def test_folded_weights_match_sklearn_pipeline(data):
     from sklearn.preprocessing import StandardScaler
 
     clf = LogisticClassifier(C=0.5).fit(data["X"], data["y"])
-    pipe = make_pipeline(StandardScaler(), LogisticRegression(C=0.5, class_weight="balanced",
-                                                              max_iter=5000, random_state=0))
+    pipe = make_pipeline(
+        StandardScaler(),
+        LogisticRegression(C=0.5, class_weight="balanced", max_iter=5000, random_state=0),
+    )
     pipe.fit(data["X"], data["y"])
-    assert np.allclose(clf.predict_batch(data["X"]), pipe.predict_proba(data["X"])[:, 1], atol=1e-6)
+    assert np.allclose(
+        clf.predict_batch(data["X"]), pipe.predict_proba(data["X"])[:, 1], atol=1e-6
+    )
 
 
 def test_json_round_trip(tmp_path, data):
-    for clf in (LogisticClassifier().fit(data["X"], data["y"]),
-                ThresholdClassifier().fit(data["X"], data["y"])):
+    for clf in (
+        LogisticClassifier().fit(data["X"], data["y"]),
+        ThresholdClassifier().fit(data["X"], data["y"]),
+    ):
         path = tmp_path / f"{clf.kind}.json"
         clf.save(path)
         loaded = load_classifier(path)
@@ -88,8 +101,8 @@ LABELS = [0] * 4 + [1] * 4
 
 def test_apcer_bpcer_at_threshold():
     r = apcer_bpcer(SCORES, LABELS, 0.5)
-    assert r["bpcer"] == pytest.approx(0.25)   # 0,6 >= 0,5
-    assert r["apcer"] == pytest.approx(0.25)   # 0,4 < 0,5
+    assert r["bpcer"] == pytest.approx(0.25)  # 0,6 >= 0,5
+    assert r["apcer"] == pytest.approx(0.25)  # 0,4 < 0,5
     assert r["acer"] == pytest.approx(0.25)
 
 
@@ -116,8 +129,8 @@ def test_eer_overlapping():
 
 def test_bpcer20():
     bpcer, thr = bpcer_at_apcer(SCORES, LABELS, 0.05)
-    assert thr == pytest.approx(0.4)        # жодна атака не пропущена
-    assert bpcer == pytest.approx(0.25)     # 0,6 >= 0,4
+    assert thr == pytest.approx(0.4)  # жодна атака не пропущена
+    assert bpcer == pytest.approx(0.25)  # 0,6 >= 0,4
 
 
 def test_threshold_for_bpcer():

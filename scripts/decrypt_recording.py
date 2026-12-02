@@ -28,13 +28,21 @@ sys.path.insert(0, str(ROOT))
 
 from pad.cli import setup_console  # noqa: E402
 from pad.settings import CHALLENGE_TYPES  # noqa: E402
-from pad.storage import (SUFFIX, DatasetKeyError, DecryptionError, decrypt_file,  # noqa: E402
-                         generate_key, load_key, plain_name, read_json_encrypted)
+from pad.storage import (  # noqa: E402
+    SUFFIX,
+    DatasetKeyError,
+    DecryptionError,
+    decrypt_file,
+    generate_key,
+    load_key,
+    plain_name,
+    read_json_encrypted,
+)
 
 #: Вимоги протоколу збору даних (розділ 7).
-MIN_FACE_SHARE = 0.95      # частка кадрів з обличчям після фіксації еталона
-MAX_GAP_S = 0.2            # найбільша допустима перерва в series.t, с
-MIN_CHALLENGES = 3         # кожного типу виклику на учасника в справжніх поданнях і в атаках
+MIN_FACE_SHARE = 0.95  # частка кадрів з обличчям після фіксації еталона
+MAX_GAP_S = 0.2  # найбільша допустима перерва в series.t, с
+MIN_CHALLENGES = 3  # кожного типу виклику на учасника в справжніх поданнях і в атаках
 PRESENTATION_TYPES = ("bona_fide", "attack")
 
 
@@ -55,14 +63,19 @@ def summary(rec: dict) -> list[str]:
     kind = meta["presentation_type"]
     if kind == "attack":
         kind += f" ({meta.get('swap_tool')}, ціль {meta.get('target_face') or '-'})"
-    lines = [f"  учасник {meta['participant']}, заявлена особа {meta.get('claimed_identity')}, подання {kind}",
-             f"  умови: {meta.get('conditions', {})}",
-             f"  рішення {dec['decision']}, оцінка {dec['score']}, поріг {dec['threshold']}, "
-             f"тривалість {expl.get('duration_s')} с, спроб {len(expl.get('attempts', []))}"]
+    lines = [
+        f"  учасник {meta['participant']}, заявлена особа {meta.get('claimed_identity')}, "
+        f"подання {kind}",
+        f"  умови: {meta.get('conditions', {})}",
+        f"  рішення {dec['decision']}, оцінка {dec['score']}, поріг {dec['threshold']}, "
+        f"тривалість {expl.get('duration_s')} с, спроб {len(expl.get('attempts', []))}",
+    ]
     for no, attempt in enumerate(expl.get("attempts", []), start=1):
         for ch in attempt:
             mark = "виконано" if ch.get("performed") else "не виконано"
-            lines.append(f"    спроба {no}: {ch['challenge_type']} – {mark}, p = {ch.get('score')}")
+            lines.append(
+                f"    спроба {no}: {ch['challenge_type']} – {mark}, p = {ch.get('score')}"
+            )
     return lines
 
 
@@ -94,24 +107,34 @@ def quality(rec: dict) -> dict:
     share, gap = face_share(s_ref), max_gap(series.get("t", []))
     problems = []
     if share < MIN_FACE_SHARE:
-        problems.append(f"кадрів з обличчям {num(share * 100, 1)} % < {num(MIN_FACE_SHARE * 100, 0)} %")
+        problems.append(
+            f"кадрів з обличчям {num(share * 100, 1)} % < {num(MIN_FACE_SHARE * 100, 0)} %"
+        )
     if gap > MAX_GAP_S:
         problems.append(f"перерва {num(gap, 3)} с > {num(MAX_GAP_S, 1)} с")
-    return {"participant": meta.get("participant", "?"),
-            "presentation_type": meta.get("presentation_type", "?"),
-            "swap_tool": meta.get("swap_tool") or "-", "target_face": meta.get("target_face") or "-",
-            "lighting": meta.get("conditions", {}).get("lighting") or "-",
-            "frames": len(s_ref), "face_share": share, "max_gap": gap,
-            "problems": problems, "passed": not problems}
+    return {
+        "participant": meta.get("participant", "?"),
+        "presentation_type": meta.get("presentation_type", "?"),
+        "swap_tool": meta.get("swap_tool") or "-",
+        "target_face": meta.get("target_face") or "-",
+        "lighting": meta.get("conditions", {}).get("lighting") or "-",
+        "frames": len(s_ref),
+        "face_share": share,
+        "max_gap": gap,
+        "problems": problems,
+        "passed": not problems,
+    }
 
 
 def quality_lines(q: dict) -> list[str]:
     """Рядки звіту про якість одного сеансу."""
-    return [f"  {q['participant']}, {q['presentation_type']}, інструмент {q['swap_tool']}, "
-            f"ціль {q['target_face']}, освітлення {q['lighting']}",
-            f"  кадрів {q['frames']}, з обличчям {num(q['face_share'] * 100, 1)} %, "
-            f"найбільша перерва {num(q['max_gap'], 3)} с",
-            "  PASS" if q["passed"] else "  FAIL – " + "; ".join(q["problems"])]
+    return [
+        f"  {q['participant']}, {q['presentation_type']}, інструмент {q['swap_tool']}, "
+        f"ціль {q['target_face']}, освітлення {q['lighting']}",
+        f"  кадрів {q['frames']}, з обличчям {num(q['face_share'] * 100, 1)} %, "
+        f"найбільша перерва {num(q['max_gap'], 3)} с",
+        "  PASS" if q["passed"] else "  FAIL – " + "; ".join(q["problems"]),
+    ]
 
 
 def challenge_counts(recs: list[dict]) -> dict[tuple[str, str], Counter]:
@@ -143,12 +166,17 @@ def counts_lines(counts: dict[tuple[str, str], Counter]) -> tuple[list[str], boo
 
 
 def main() -> int:
+    """Точка входу: перегляд, контроль якості і розшифрування записів."""
     setup_console()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     ap.add_argument("paths", nargs="*", help="тека сеансу, тека з сеансами або файл .enc")
     ap.add_argument("-o", "--out", default=None, help="тека для розшифрованих файлів")
     ap.add_argument("--full", action="store_true", help="вивести весь session.json")
-    ap.add_argument("--qc", action="store_true", help="перевірити якість записів за протоколом збору даних")
+    ap.add_argument(
+        "--qc", action="store_true", help="перевірити якість записів за протоколом збору даних"
+    )
     ap.add_argument("--new-key", action="store_true", help="згенерувати новий ключ і вийти")
     args = ap.parse_args()
 
@@ -184,7 +212,11 @@ def main() -> int:
                         recs.append(rec)
                         print("\n".join(quality_lines(q)))
                         continue
-                    print(json.dumps(rec, ensure_ascii=False, indent=1) if args.full else "\n".join(summary(rec)))
+                    print(
+                        json.dumps(rec, ensure_ascii=False, indent=1)
+                        if args.full
+                        else "\n".join(summary(rec))
+                    )
         except DecryptionError as exc:
             print(f"  помилка: {exc}", file=sys.stderr)
             errors += 1

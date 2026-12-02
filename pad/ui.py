@@ -15,12 +15,19 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 FONT_CANDIDATES = [
-    "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf",
+    "C:/Windows/Fonts/segoeui.ttf",
+    "C:/Windows/Fonts/arial.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     "/System/Library/Fonts/Supplemental/Arial.ttf",
 ]
 
-GREEN, ORANGE, RED, GRAY, WHITE = (80, 200, 80), (0, 160, 255), (60, 60, 230), (150, 150, 150), (240, 240, 240)
+GREEN, ORANGE, RED, GRAY, WHITE = (
+    (80, 200, 80),
+    (0, 160, 255),
+    (60, 60, 230),
+    (150, 150, 150),
+    (240, 240, 240),
+)
 COLORS = {"bona_fide": GREEN, "attack": RED, "failed": GRAY}
 
 
@@ -60,9 +67,29 @@ class DemoView:
                 cv2.circle(frame, tuple(p), 1, (255, 220, 120), -1)
         for hand in data.hands or ([] if data.hand is None else [data.hand]):
             pts = hand.astype(int)
-            for a, b in ((0, 1), (1, 2), (2, 3), (3, 4), (0, 5), (5, 6), (6, 7), (7, 8),
-                         (5, 9), (9, 10), (10, 11), (11, 12), (9, 13), (13, 14), (14, 15),
-                         (15, 16), (13, 17), (17, 18), (18, 19), (19, 20), (0, 17)):
+            for a, b in (
+                (0, 1),
+                (1, 2),
+                (2, 3),
+                (3, 4),
+                (0, 5),
+                (5, 6),
+                (6, 7),
+                (7, 8),
+                (5, 9),
+                (9, 10),
+                (10, 11),
+                (11, 12),
+                (9, 13),
+                (13, 14),
+                (14, 15),
+                (15, 16),
+                (13, 17),
+                (17, 18),
+                (18, 19),
+                (19, 20),
+                (0, 17),
+            ):
                 cv2.line(frame, tuple(pts[a]), tuple(pts[b]), ORANGE, 2)
 
     # ----- панель -----
@@ -85,7 +112,9 @@ class DemoView:
         for a, b, color in spans:  # інтервали викликів
             xa, xb = xy(np.array([a, b]), np.zeros(2))[:, 0]
             if xb > left:
-                cv2.rectangle(panel, (int(max(xa, left)), top + 1), (int(xb), bottom - 1), color, -1)
+                cv2.rectangle(
+                    panel, (int(max(xa, left)), top + 1), (int(xb), bottom - 1), color, -1
+                )
         for level in (0.25, 0.5, 0.75):
             y = int(bottom - level * height)
             cv2.line(panel, (left, y), (right, y), (55, 55, 55), 1)
@@ -118,26 +147,45 @@ class DemoView:
         d.text((16, 10), "Сеанс верифікації з активними викликами", font=f["mid"], fill=WHITE)
         state_line = f"Стан: {info.get('state_text', '–')}"
         if status.get("count"):
-            state_line += f"   виклик {min(status['index'] + 1, status['count'])} з {status['count']}"
+            state_line += (
+                f"   виклик {min(status['index'] + 1, status['count'])} з {status['count']}"
+            )
         if status.get("attempt", 1) > 1:
             state_line += f"   спроба {status['attempt']}"
         d.text((16, 38), state_line, font=f["small"], fill=GRAY[::-1])
-        self._wrap(d, status.get("instruction", "Натисніть S, щоб почати сеанс"), (16, 62),
-                   f["big"], WHITE, max_lines=2)
+        self._wrap(
+            d,
+            status.get("instruction", "Натисніть S, щоб почати сеанс"),
+            (16, 62),
+            f["big"],
+            WHITE,
+            max_lines=2,
+        )
         if status.get("remaining") is not None:
-            d.text((16, 160), f"Залишилось: {fmt(status['remaining'], 1)} с", font=f["mid"], fill=WHITE)
+            d.text(
+                (16, 160),
+                f"Залишилось: {fmt(status['remaining'], 1)} с",
+                font=f["mid"],
+                fill=WHITE,
+            )
         y = 190
         for line in info.get("challenges", [])[:3]:
             d.text((16, y), line, font=f["small"], fill=WHITE)
             y += 18
         d.text((16, graph_top + graph_h + 4), "s_ref(t)", font=f["small"], fill=GREEN[::-1])
         d.text((90, graph_top + graph_h + 4), "s_enr(t)", font=f["small"], fill=ORANGE[::-1])
-        d.text((170, graph_top + graph_h + 4), "останні 20 с, шкала 0–1", font=f["small"], fill=GRAY[::-1])
+        d.text(
+            (170, graph_top + graph_h + 4),
+            "останні 20 с, шкала 0–1",
+            font=f["small"],
+            fill=GRAY[::-1],
+        )
         y = graph_top + graph_h + 30
         if decision is not None:
             color = COLORS.get(decision["decision"], WHITE)[::-1]
-            text = {"bona_fide": "Справжнє подання", "attack": "АТАКА",
-                    "failed": "Не пройдено"}[decision["decision"]]
+            text = {"bona_fide": "Справжнє подання", "attack": "АТАКА", "failed": "Не пройдено"}[
+                decision["decision"]
+            ]
             if decision.get("score") is not None:
                 text += f"  (оцінка {fmt(decision['score'])}, поріг {fmt(decision['threshold'])})"
             d.text((16, y), text, font=f["mid"], fill=color)
@@ -145,8 +193,12 @@ class DemoView:
         for line in info.get("metrics", []):
             d.text((16, y), line, font=f["small"], fill=GRAY[::-1])
             y += 18
-        d.text((16, height - 24), "S – сеанс   E – реєстрація обличчя   Q – вихід",
-               font=f["small"], fill=GRAY[::-1])
+        d.text(
+            (16, height - 24),
+            "S – сеанс   E – реєстрація обличчя   Q – вихід",
+            font=f["small"],
+            fill=GRAY[::-1],
+        )
         panel = cv2.cvtColor(np.asarray(img), cv2.COLOR_RGB2BGR)
         return np.hstack([video, panel])
 

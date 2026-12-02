@@ -25,14 +25,16 @@ CHEEK_IMG_LEFT, CHEEK_IMG_RIGHT = 234, 454
 POSE_IDX = (NOSE_TIP, CHIN, 33, 263, 61, 291)
 #: Узагальнена 3D-модель тих самих точок у системі камери (x – праворуч у кадрі,
 #: y – донизу, z – від камери) для обличчя, повернутого прямо до камери.
-POSE_MODEL = np.array([
-    [0.0, 0.0, 0.0],          # кінчик носа
-    [0.0, 330.0, 65.0],       # підборіддя
-    [-225.0, -170.0, 135.0],  # зовнішній кутик ока ліворуч у кадрі
-    [225.0, -170.0, 135.0],   # зовнішній кутик ока праворуч у кадрі
-    [-150.0, 150.0, 125.0],   # кутик рота ліворуч у кадрі
-    [150.0, 150.0, 125.0],    # кутик рота праворуч у кадрі
-])
+POSE_MODEL = np.array(
+    [
+        [0.0, 0.0, 0.0],  # кінчик носа
+        [0.0, 330.0, 65.0],  # підборіддя
+        [-225.0, -170.0, 135.0],  # зовнішній кутик ока ліворуч у кадрі
+        [225.0, -170.0, 135.0],  # зовнішній кутик ока праворуч у кадрі
+        [-150.0, 150.0, 125.0],  # кутик рота ліворуч у кадрі
+        [150.0, 150.0, 125.0],  # кутик рота праворуч у кадрі
+    ]
+)
 #: Точки долоні Hands (зап'ясток і основи пальців) для центру кисті.
 PALM_IDX = (0, 5, 9, 13, 17)
 
@@ -40,9 +42,15 @@ PALM_IDX = (0, 5, 9, 13, 17)
 class ChallengeVerifier:
     """Обчислює частку перекриття, кути повороту голови та зміщення кисті."""
 
-    def __init__(self, mirrored: bool = False, max_num_hands: int = 1,
-                 min_detection_confidence: float = 0.5, side_margin: float = 0.05,
-                 palm_search_stride: int = 2, max_num_faces: int = 1):
+    def __init__(
+        self,
+        mirrored: bool = False,
+        max_num_hands: int = 1,
+        min_detection_confidence: float = 0.5,
+        side_margin: float = 0.05,
+        palm_search_stride: int = 2,
+        max_num_faces: int = 1,
+    ):
         self.mirrored = mirrored
         self.max_num_hands = max_num_hands
         # веб-сервер шукає кілька облич, щоб виклики перевірялися в заявленої особи, а не в сусіда;
@@ -64,16 +72,23 @@ class ChallengeVerifier:
         import mediapipe as mp  # імпорт тут, щоб тести геометрії не залежали від MediaPipe
 
         self.hands = mp.solutions.hands.Hands(
-            static_image_mode=False, max_num_hands=self.max_num_hands,
-            model_complexity=0, min_detection_confidence=self.min_detection_confidence,
-            min_tracking_confidence=0.5)
-        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
-            static_image_mode=False, max_num_faces=self.max_num_faces, refine_landmarks=False,
+            static_image_mode=False,
+            max_num_hands=self.max_num_hands,
+            model_complexity=0,
             min_detection_confidence=self.min_detection_confidence,
-            min_tracking_confidence=0.5)
+            min_tracking_confidence=0.5,
+        )
+        self.face_mesh = mp.solutions.face_mesh.FaceMesh(
+            static_image_mode=False,
+            max_num_faces=self.max_num_faces,
+            refine_landmarks=False,
+            min_detection_confidence=self.min_detection_confidence,
+            min_tracking_confidence=0.5,
+        )
 
-    def detect(self, frame_bgr: np.ndarray,
-               hands: bool = True) -> tuple[np.ndarray | None, np.ndarray | None]:
+    def detect(
+        self, frame_bgr: np.ndarray, hands: bool = True
+    ) -> tuple[np.ndarray | None, np.ndarray | None]:
         """Повертає точки обличчя (468, 2) і кисті (21, 2) у пікселях або None.
 
         Якщо знайдено кілька кистей, повертається найближча до обличчя.
@@ -83,8 +98,9 @@ class ChallengeVerifier:
         face, found = self.detect_all(frame_bgr, hands)
         return face, self.closest_hand(found, face)
 
-    def detect_all(self, frame_bgr: np.ndarray, hands: bool = True,
-                   near=None) -> tuple[np.ndarray | None, list[np.ndarray]]:
+    def detect_all(
+        self, frame_bgr: np.ndarray, hands: bool = True, near=None
+    ) -> tuple[np.ndarray | None, list[np.ndarray]]:
         """Точки обличчя і всі знайдені кисті (не більше max_num_hands).
 
         Якщо в кадрі кілька облич (max_num_faces > 1), повертаються точки того, чий центр
@@ -95,8 +111,10 @@ class ChallengeVerifier:
         rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
         rgb.flags.writeable = False
         res = self.face_mesh.process(rgb)
-        meshes = [np.array([(p.x * w, p.y * h) for p in lm.landmark], dtype=np.float32)
-                  for lm in (res.multi_face_landmarks or [])]
+        meshes = [
+            np.array([(p.x * w, p.y * h) for p in lm.landmark], dtype=np.float32)
+            for lm in (res.multi_face_landmarks or [])
+        ]
         face = self.nearest_face(meshes, near)
         # поки кисть не знайдено, долоня шукається через кадр (пошук – найдорожча частина Hands);
         # знайдену кисть Hands відстежує на кожному кадрі
@@ -106,8 +124,10 @@ class ChallengeVerifier:
         self._hand_seen = bool(res is not None and res.multi_hand_landmarks)
         found = []
         if res is not None and res.multi_hand_landmarks:
-            found = [np.array([(p.x * w, p.y * h) for p in hl.landmark], dtype=np.float32)
-                     for hl in res.multi_hand_landmarks]
+            found = [
+                np.array([(p.x * w, p.y * h) for p in hl.landmark], dtype=np.float32)
+                for hl in res.multi_hand_landmarks
+            ]
         return face, found
 
     @staticmethod
@@ -141,7 +161,7 @@ class ChallengeVerifier:
     # ----- геометрія обличчя -----
 
     def _axes(self, face: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
-        """Середня лінія обличчя: початок, напрям донизу, нормаль до лівої сторони користувача, ширина."""
+        """Середня лінія обличчя: початок, напрям донизу, нормаль до лівої сторони, ширина."""
         top, chin = face[FOREHEAD].astype(float), face[CHIN].astype(float)
         down = chin - top
         down /= max(np.linalg.norm(down), 1e-9)
@@ -159,8 +179,14 @@ class ChallengeVerifier:
         перекрита частка лівої і правої половини обличчя; lower_part – перекрита частка
         нижньої частини обличчя (нижче кінчика носа).
         """
-        info = {"coverage": 0.0, "side": None, "lower": False, "half_left": 0.0, "half_right": 0.0,
-                "lower_part": 0.0}
+        info = {
+            "coverage": 0.0,
+            "side": None,
+            "lower": False,
+            "half_left": 0.0,
+            "half_right": 0.0,
+            "lower_part": 0.0,
+        }
         if face is None or hand is None:
             return info
         face_hull = convex_hull(face)
@@ -189,9 +215,16 @@ class ChallengeVerifier:
         nose = face[NOSE_TIP].astype(float)
         far = 10.0 * width
         for side, sign in (("left", 1.0), ("right", -1.0)):
-            plane = convex_hull(np.array([nose - far * down, nose + far * down,
-                                          nose + far * down + sign * far * normal,
-                                          nose - far * down + sign * far * normal]))
+            plane = convex_hull(
+                np.array(
+                    [
+                        nose - far * down,
+                        nose + far * down,
+                        nose + far * down + sign * far * normal,
+                        nose - far * down + sign * far * normal,
+                    ]
+                )
+            )
             half = clip_convex(face_hull, plane)
             half_area = polygon_area(half) if len(half) >= 3 else 0.0
             part = clip_convex(inter, plane) if len(inter) >= 3 else []
@@ -199,8 +232,16 @@ class ChallengeVerifier:
             info[f"half_{side}"] = part_area / half_area if half_area > 1e-6 else 0.0
         # нижня частина обличчя (рот і підборіддя) – нижче лінії через кінчик носа
         across = np.array([down[1], -down[0]])
-        plane = convex_hull(np.array([nose - far * across, nose + far * across,
-                                      nose + far * across + far * down, nose - far * across + far * down]))
+        plane = convex_hull(
+            np.array(
+                [
+                    nose - far * across,
+                    nose + far * across,
+                    nose + far * across + far * down,
+                    nose - far * across + far * down,
+                ]
+            )
+        )
         low = clip_convex(face_hull, plane)
         low_area = polygon_area(low) if len(low) >= 3 else 0.0
         part = clip_convex(inter, plane) if len(inter) >= 3 else []
@@ -212,7 +253,9 @@ class ChallengeVerifier:
         """Частка площі обличчя, перекрита кистю, формула (3.3)."""
         return self.coverage_info(face, hand)["coverage"]
 
-    def head_pose(self, face: np.ndarray, frame_size: tuple[int, int]) -> tuple[float, float, float]:
+    def head_pose(
+        self, face: np.ndarray, frame_size: tuple[int, int]
+    ) -> tuple[float, float, float]:
         """Кути (yaw, pitch, roll) у градусах, оцінені cv2.solvePnP за 6 точками.
 
         yaw > 0 – голову повернуто ліворуч (з погляду користувача),

@@ -35,8 +35,11 @@ from pad.storage import DatasetKeyError, load_key_if_set  # noqa: E402
 
 
 def main() -> int:
+    """Точка входу: демонстрація без браузера."""
     setup_console()
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     add_common_args(ap)
     ap.add_argument("--stats", default=None, help="куди зберегти звіт про швидкодію")
     args = ap.parse_args()
@@ -53,14 +56,37 @@ def main() -> int:
     cfg = load_config(args.config)
     pipeline, manager = build_runtime(cfg, args.classifier)
     cap, file_fps = open_source(args, cfg)
-    stats = Path(args.stats) if args.stats else ROOT / "runs" / f"demo_stats_{datetime.now():%Y%m%d_%H%M%S}.json"
-    app = DemoApp(cap, pipeline, manager, enrolled=enrolled, headless=args.headless,
-                  max_frames=args.max_frames, auto_start=args.auto_start, file_fps=file_fps,
-                  enroll_path=enroll_path, dataset_key=key, stats_path=stats)
+    stats = (
+        Path(args.stats)
+        if args.stats
+        else ROOT / "runs" / f"demo_stats_{datetime.now():%Y%m%d_%H%M%S}.json"
+    )
+    app = DemoApp(
+        cap,
+        pipeline,
+        manager,
+        enrolled=enrolled,
+        headless=args.headless,
+        max_frames=args.max_frames,
+        auto_start=args.auto_start,
+        file_fps=file_fps,
+        enroll_path=enroll_path,
+        dataset_key=key,
+        stats_path=stats,
+    )
     summary = app.run()
     cap.release()
-    short = {k: summary[k] for k in ("frames", "fps_wall", "fps_processing", "frame_ms",
-                                     "pad_overhead_ms", "decisions")}
+    short = {
+        k: summary[k]
+        for k in (
+            "frames",
+            "fps_wall",
+            "fps_processing",
+            "frame_ms",
+            "pad_overhead_ms",
+            "decisions",
+        )
+    }
     print(json.dumps(short, ensure_ascii=False, indent=2))
     print(f"звіт: {stats}")
     return 0

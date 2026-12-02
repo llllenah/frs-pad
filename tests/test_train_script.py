@@ -10,8 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_train_synthetic(tmp_path):
     out = tmp_path / "run"
-    res = subprocess.run([sys.executable, str(ROOT / "scripts" / "train.py"), "--synthetic", "--out", str(out)],
-                         capture_output=True, text=True, encoding="utf-8", timeout=300)
+    res = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "train.py"), "--synthetic", "--out", str(out)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=300,
+    )
     assert res.returncode == 0, res.stderr
     metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
     assert metrics["split"] == "leave-one-subject-out"
@@ -33,13 +38,23 @@ def _record(tmp_path, name, decision, attempts):
     for flags in attempts:
         chs = []
         for ok in flags:
-            chs.append({"challenge_type": "cover_left", "performed": ok, "t_start": t0, "t_end": t0 + 3.0})
+            chs.append(
+                {"challenge_type": "cover_left", "performed": ok, "t_start": t0, "t_end": t0 + 3.0}
+            )
             t0 += 6.0
         out.append(chs)
-    rec = {"metadata": {"participant": "P01", "presentation_type": "bona_fide"}, "settings": {},
-           "decision": {"decision": decision,
-                        "explanation": {"t0": 0.0, "attempts": out,
-                                        "series": {"t": t, "s_ref": [0.9] * len(t), "s_enr": [0.8] * len(t)}}}}
+    rec = {
+        "metadata": {"participant": "P01", "presentation_type": "bona_fide"},
+        "settings": {},
+        "decision": {
+            "decision": decision,
+            "explanation": {
+                "t0": 0.0,
+                "attempts": out,
+                "series": {"t": t, "s_ref": [0.9] * len(t), "s_enr": [0.8] * len(t)},
+            },
+        },
+    }
     folder = tmp_path / name
     folder.mkdir()
     (folder / "session.json").write_text(json.dumps(rec), encoding="utf-8")
@@ -51,11 +66,17 @@ def test_decided_marks_only_the_attempt_that_gives_a_live_decision(tmp_path):
     from pad.dataset import rows_from_recording
 
     def decided(name, decision, attempts):
-        return [(r["attempt"], r["decided"]) for r in rows_from_recording(_record(tmp_path, name, decision, attempts))]
+        return [
+            (r["attempt"], r["decided"])
+            for r in rows_from_recording(_record(tmp_path, name, decision, attempts))
+        ]
 
     assert decided("a", "bona_fide", [[True, False], [True, True]]) == [(1, 0), (2, 1), (2, 1)]
     assert decided("b", "failed", [[True, False], [True, False]]) == [(1, 0), (2, 0)]
-    assert decided("c", "offline", [[True, True, False]]) == [(1, 0), (1, 0)]   # офлайн-запис без повторів
+    assert decided("c", "offline", [[True, True, False]]) == [
+        (1, 0),
+        (1, 0),
+    ]  # офлайн-запис без повторів
     assert decided("d", "offline", [[True, True, True]]) == [(1, 1)] * 3
 
 

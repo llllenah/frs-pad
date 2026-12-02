@@ -90,6 +90,8 @@
     <div class="videobar">
       <span class="src-state" id="m-source" role="status"></span>
       <select class="source-select" id="m-source-select" title="Джерело відео" aria-label="Джерело відео"></select>
+      <button class="btn sm ghost" id="m-stop" type="button" hidden
+              title="Зупинити моніторинг: вимкнути камеру або відеофайл і розпізнавання">Зупинити</button>
       <span class="spacer"></span>
     </div>
     <div class="stage" id="m-stage">
@@ -138,8 +140,8 @@
       <div class="muted" id="v-person-info"></div>
       <div class="row admin-only">
         <button id="v-enroll" class="btn sm" title="Новий еталон обраної особи за 30 кадрами з камери">Оновити еталон із камери</button>
-        <label class="btn sm file-btn" title="Новий еталон обраної особи з фотографії">Оновити з фото
-          <input id="v-photo" type="file" accept="image/jpeg,image/png"></label>
+        <label class="btn sm file-btn" title="Новий еталон обраної особи з фотографії: JPEG, PNG або BMP, не менше 80×80 пікселів, до 10 МБ">Оновити з фото
+          <input id="v-photo" type="file" accept="image/jpeg,image/png,image/bmp"></label>
       </div>
       <div class="muted v-session-time" id="v-session-time" role="timer"></div>
       <a class="btn sm back" id="v-back" href="#/monitor" hidden>← До моніторингу</a>
@@ -329,9 +331,9 @@
     <div class="card" id="r-lib" role="tabpanel" aria-labelledby="r-tab-lib" hidden>
       <div class="r-libhead">
         <h2>Записані сеанси</h2>
-        <span class="r-examples">
-          <button class="btn sm" id="r-ex-bona" title="Відкрити перший справжній сеанс зі списку">Приклад: справжній сеанс</button>
-          <button class="btn sm" id="r-ex-attack" title="Відкрити першу атаку зі списку">Приклад: атака</button>
+        <span class="r-examples" hidden>
+          <button class="btn sm" id="r-ex-bona" title="Відкрити справжній сеанс демонстраційного учасника">Приклад: справжній сеанс</button>
+          <button class="btn sm" id="r-ex-attack" title="Відкрити атаку на записі демонстраційного учасника">Приклад: атака</button>
         </span>
       </div>
       <div class="r-filters">
@@ -435,7 +437,7 @@
         <h2>Додати особу</h2>
         <label class="f">Псевдонім<input id="p-id" placeholder="наприклад, P08" spellcheck="false" autocomplete="off"></label>
         <div class="add-row">
-          <label class="btn file-btn" id="p-photo-btn">Додати з фото<input id="p-photo" type="file" accept="image/jpeg,image/png"></label>
+          <label class="btn file-btn" id="p-photo-btn" title="Фотографія обличчя: JPEG, PNG або BMP, не менше 80×80 пікселів, до 10 МБ">Додати з фото<input id="p-photo" type="file" accept="image/jpeg,image/png,image/bmp"></label>
           <button class="btn" id="p-cam" type="button">Створити еталон із камери</button>
         </div>
         <p class="p-status" id="p-status" role="status" hidden></p>

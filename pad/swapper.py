@@ -21,10 +21,14 @@ import numpy as np
 from .embedder import ARCFACE_TEMPLATE
 
 SWAP_FILES = {
-    "inswapper_128.onnx": ("https://huggingface.co/hacksider/deep-live-cam/resolve/main/inswapper_128.onnx",
-                           "e4a3f08c753cb72d04e10aa0f7dbe3deebbf39567d4ead6dce08e98aa49e16af"),
-    "w600k_r50.onnx": ("https://huggingface.co/hacksider/deep-live-cam/resolve/main/buffalo_l/buffalo_l/w600k_r50.onnx",
-                       "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"),
+    "inswapper_128.onnx": (
+        "https://huggingface.co/hacksider/deep-live-cam/resolve/main/inswapper_128.onnx",
+        "e4a3f08c753cb72d04e10aa0f7dbe3deebbf39567d4ead6dce08e98aa49e16af",
+    ),
+    "w600k_r50.onnx": (
+        "https://huggingface.co/hacksider/deep-live-cam/resolve/main/buffalo_l/buffalo_l/w600k_r50.onnx",
+        "4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43",
+    ),
 }
 
 
@@ -35,7 +39,11 @@ def _session(path: Path, providers: list[str] | None, threads: int | None = None
     opts.log_severity_level = 3
     opts.intra_op_num_threads = threads or os.cpu_count() or 4
     available = ort.get_available_providers()
-    providers = [p for p in (providers or ["CUDAExecutionProvider", "CPUExecutionProvider"]) if p in available]
+    providers = [
+        p
+        for p in (providers or ["CUDAExecutionProvider", "CPUExecutionProvider"])
+        if p in available
+    ]
     return ort.InferenceSession(str(path), opts, providers=providers)
 
 
@@ -54,14 +62,19 @@ def norm_crop_matrix(landmarks5: np.ndarray, size: int) -> np.ndarray:
 class ArcFace:
     """Ембединг ArcFace w600k_r50 (512) для джерела ідентичності inswapper."""
 
-    def __init__(self, path: str | Path, providers: list[str] | None = None, threads: int | None = None):
+    def __init__(
+        self, path: str | Path, providers: list[str] | None = None, threads: int | None = None
+    ):
         self.session = _session(Path(path), providers, threads)
         self.input = self.session.get_inputs()[0].name
 
     def embed(self, image_bgr: np.ndarray, landmarks5: np.ndarray) -> np.ndarray:
+        """Нормований ембединг ArcFace обличчя за 5 точками."""
         m = norm_crop_matrix(landmarks5, 112)
         crop = cv2.warpAffine(image_bgr, m, (112, 112), borderValue=0.0)
-        blob = cv2.dnn.blobFromImage(crop, 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True)
+        blob = cv2.dnn.blobFromImage(
+            crop, 1.0 / 127.5, (112, 112), (127.5, 127.5, 127.5), swapRB=True
+        )
         e = self.session.run(None, {self.input: blob})[0].reshape(-1)
         return e / np.linalg.norm(e)
 
@@ -71,7 +84,9 @@ class InSwapper:
 
     size = 128
 
-    def __init__(self, path: str | Path, providers: list[str] | None = None, threads: int | None = None):
+    def __init__(
+        self, path: str | Path, providers: list[str] | None = None, threads: int | None = None
+    ):
         import onnx
         from onnx import numpy_helper
 
@@ -81,13 +96,19 @@ class InSwapper:
         self.inputs = [i.name for i in self.session.get_inputs()]
 
     def latent(self, source_embedding: np.ndarray) -> np.ndarray:
+        """Латентний вектор джерела для inswapper_128."""
         lat = source_embedding.reshape(1, -1) @ self.emap
         return (lat / np.linalg.norm(lat)).astype(np.float32)
 
-    def swap(self, frame_bgr: np.ndarray, landmarks5: np.ndarray, latent: np.ndarray) -> np.ndarray:
+    def swap(
+        self, frame_bgr: np.ndarray, landmarks5: np.ndarray, latent: np.ndarray
+    ) -> np.ndarray:
+        """Кадр з обличчям, заміненим на джерело."""
         m = norm_crop_matrix(landmarks5, self.size)
         aimg = cv2.warpAffine(frame_bgr, m, (self.size, self.size), borderValue=0.0)
-        blob = cv2.dnn.blobFromImage(aimg, 1.0 / 255.0, (self.size, self.size), (0.0, 0.0, 0.0), swapRB=True)
+        blob = cv2.dnn.blobFromImage(
+            aimg, 1.0 / 255.0, (self.size, self.size), (0.0, 0.0, 0.0), swapRB=True
+        )
         pred = self.session.run(None, {self.inputs[0]: blob, self.inputs[1]: latent})[0]
         fake = np.clip(255 * pred.transpose(0, 2, 3, 1)[0], 0, 255).astype(np.uint8)[:, :, ::-1]
         return paste_back(frame_bgr, aimg, fake, m)

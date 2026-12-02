@@ -14,8 +14,13 @@ import pytest
 
 from pad.review import MemoryReader, decode_indices, find_sessions
 from pad.server import MAX_SNAPSHOTS
-from pad.storage import (DecryptionError, encrypt_bytes, read_encrypted_buffer, read_json_encrypted,
-                         write_encrypted)
+from pad.storage import (
+    DecryptionError,
+    encrypt_bytes,
+    read_encrypted_buffer,
+    read_json_encrypted,
+    write_encrypted,
+)
 from pad.synthetic import embedding_with_similarity
 from test_monitoring import monitor_client, people, send_frames, stranger
 from test_server import FPS, frame_message, make_client, strict_json
@@ -43,9 +48,17 @@ def frame_gray(jpeg: bytes) -> float:
 
 
 def challenge(kind, t_start, t_end, performed, score=None, **kw):
-    return {"challenge_type": kind, "instruction": "…", "performed": performed, "t_start": t_start,
-            "t_end": t_end, "performed_at": t_start + 0.5 if performed else None, "score": score,
-            "features": None, **kw}
+    return {
+        "challenge_type": kind,
+        "instruction": "…",
+        "performed": performed,
+        "t_start": t_start,
+        "t_end": t_end,
+        "performed_at": t_start + 0.5 if performed else None,
+        "score": score,
+        "features": None,
+        **kw,
+    }
 
 
 def make_live_recording(root, key, tmp_path, n=30, fps=10.0):
@@ -59,15 +72,32 @@ def make_live_recording(root, key, tmp_path, n=30, fps=10.0):
     t = [round(i / fps, 4) for i in range(n)]
     s_ref = [None] * 3 + [0.95] * (n - 3)
     rec = {
-        "metadata": {"participant": "P01", "presentation_type": "bona_fide", "claimed_identity": "P01",
-                     "conditions": {"lighting": "normal", "resolution": "960x540"}, "interface": "web"},
+        "metadata": {
+            "participant": "P01",
+            "presentation_type": "bona_fide",
+            "claimed_identity": "P01",
+            "conditions": {"lighting": "normal", "resolution": "960x540"},
+            "interface": "web",
+        },
         "settings": {"before_s": 1.0, "after_s": 1.5, "threshold": 0.5},
-        "decision": {"decision": "bona_fide", "score": 0.12, "is_attack": False, "threshold": 0.5,
-                     "explanation": {"t0": t0, "duration_s": t[-1], "model_version": "test",
-                                     "attempts": [[challenge("cover_left", t0 + 0.5, t0 + 1.5, True, 0.12),
-                                                   challenge("turn_head", t0 + 1.6, t0 + 2.4, True, 0.08,
-                                                             direction="right")]],
-                                     "series": {"t": t, "s_ref": s_ref, "s_enr": s_ref}}},
+        "decision": {
+            "decision": "bona_fide",
+            "score": 0.12,
+            "is_attack": False,
+            "threshold": 0.5,
+            "explanation": {
+                "t0": t0,
+                "duration_s": t[-1],
+                "model_version": "test",
+                "attempts": [
+                    [
+                        challenge("cover_left", t0 + 0.5, t0 + 1.5, True, 0.12),
+                        challenge("turn_head", t0 + 1.6, t0 + 2.4, True, 0.08, direction="right"),
+                    ]
+                ],
+                "series": {"t": t, "s_ref": s_ref, "s_enr": s_ref},
+            },
+        },
         "annotation": {"reviewed": False},
     }
     write_encrypted(folder / "session.json", json.dumps(rec).encode("utf-8"), key)
@@ -83,27 +113,47 @@ def make_imported_recording(root, key, tmp_path, with_times=True):
     data = write_video(tmp_path / "plain_imported.avi", "MJPG", n, 2, fps)
     write_encrypted(folder / "video.avi", data, key)
     rng = np.random.default_rng(1)
-    start = 3.0 if with_times else 0.0   # без frame_times анотація задана в часі самого файлу
+    start = 3.0 if with_times else 0.0  # без frame_times анотація задана в часі самого файлу
     abs_times = [round(start + i / fps + float(rng.uniform(-0.01, 0.01)), 4) for i in range(n)]
     if with_times:
         write_encrypted(folder / "frame_times.json", json.dumps(abs_times).encode("utf-8"), key)
-    write_encrypted(folder / "annotation.json", json.dumps({"format": "frs-pad-remote/1"}).encode("utf-8"), key)
+    write_encrypted(
+        folder / "annotation.json", json.dumps({"format": "frs-pad-remote/1"}).encode("utf-8"), key
+    )
     sessions = []
     for k, (t0, t1) in enumerate([(4.0, 8.0), (7.0, 10.5)], start=1):
         window = [v for v in abs_times if t0 - 1e-6 <= v <= t1 + 1e-6]
         t = [round(v - t0, 4) for v in window]
         s_ref = [0.95 if not (t0 + 1.5 <= v <= t0 + 2.5) else 0.55 for v in window]
         rec = {
-            "metadata": {"participant": "P02", "presentation_type": "attack", "swap_tool": "deep_live_cam",
-                         "target_face": "P03", "claimed_identity": "P03", "session_index": k,
-                         "conditions": {"lighting": "normal", "source": "remote_browser"},
-                         "source": "offline_swap", "video_file": "video.avi"},
+            "metadata": {
+                "participant": "P02",
+                "presentation_type": "attack",
+                "swap_tool": "deep_live_cam",
+                "target_face": "P03",
+                "claimed_identity": "P03",
+                "session_index": k,
+                "conditions": {"lighting": "normal", "source": "remote_browser"},
+                "source": "offline_swap",
+                "video_file": "video.avi",
+            },
             "settings": {"before_s": 1.0, "after_s": 1.0, "threshold": 0.5, "recovery_ratio": 0.9},
-            "decision": {"decision": "offline", "score": None, "explanation": {
-                "claimed_person_id": "P03", "t0": t0, "reference_found": True,
-                "attempts": [[challenge("cover_mouth", t0 + 1.5, t0 + 2.5, True),
-                              challenge("hand_swipe", t0 + 2.6, t0 + 2.9, False)]],
-                "series": {"t": t, "s_ref": s_ref, "s_enr": s_ref}}},
+            "decision": {
+                "decision": "offline",
+                "score": None,
+                "explanation": {
+                    "claimed_person_id": "P03",
+                    "t0": t0,
+                    "reference_found": True,
+                    "attempts": [
+                        [
+                            challenge("cover_mouth", t0 + 1.5, t0 + 2.5, True),
+                            challenge("hand_swipe", t0 + 2.6, t0 + 2.9, False),
+                        ]
+                    ],
+                    "series": {"t": t, "s_ref": s_ref, "s_enr": s_ref},
+                },
+            },
         }
         sub = folder / f"{name}_s{k:02d}"
         sub.mkdir()
@@ -121,6 +171,7 @@ def tree(root):
 
 
 # ----- розшифрування великих файлів і декодування в пам'яті -----
+
 
 def test_read_encrypted_buffer_matches_and_checks_tag(tmp_path):
     key = os.urandom(32)
@@ -148,7 +199,7 @@ def test_decode_indices_from_memory(tmp_path, fourcc, ext):
     frames = decode_indices(data, [12, 13, 20, 39])
     assert len(frames) == 4
     img = cv2.imdecode(np.frombuffer(frames[0], np.uint8), cv2.IMREAD_COLOR)
-    assert img.shape[:2] == (360, 640)   # зменшено до 640 пікселів завширшки
+    assert img.shape[:2] == (360, 640)  # зменшено до 640 пікселів завширшки
     tol = 1.5 if fourcc == "MJPG" else 4.0
     for jpeg, i in zip(frames, [12, 13, 20, 39]):
         assert frame_gray(jpeg) == pytest.approx(gray(i, 6), abs=tol)
@@ -158,6 +209,7 @@ def test_decode_indices_from_memory(tmp_path, fourcc, ext):
 
 # ----- перегляд записаних сеансів -----
 
+
 def test_review_live_recording(tmp_path):
     key = os.urandom(32)
     client, service = make_client(tmp_path, key=key)
@@ -166,16 +218,25 @@ def test_review_live_recording(tmp_path):
     before = tree(tmp_path / "data")
 
     meta = client.get(f"/api/review/{name}").json()
-    assert meta["layout"] == "live" and meta["participant"] == "P01" and meta["presentation_type"] == "bona_fide"
+    assert (
+        meta["layout"] == "live"
+        and meta["participant"] == "P01"
+        and meta["presentation_type"] == "bona_fide"
+    )
     ser_t = rec["decision"]["explanation"]["series"]["t"]
     assert meta["frames"]["count"] == len(ser_t) and meta["frames"]["t"] == ser_t
     assert (meta["frames"]["width"], meta["frames"]["height"]) == (640, 360)
-    assert meta["decision"]["decision"] == "bona_fide" and meta["decision"]["score"] == pytest.approx(0.12)
+    assert meta["decision"]["decision"] == "bona_fide" and meta["decision"][
+        "score"
+    ] == pytest.approx(0.12)
     assert meta["decision"]["source"] == "session"
     ch = meta["challenges"]
     assert [c["type"] for c in ch] == ["cover_left", "turn_head"]
     assert ch[0]["t_start"] == pytest.approx(0.5) and ch[0]["t_end"] == pytest.approx(1.5)
-    assert ch[0]["name"] == "Закрити ліву половину обличчя" and ch[1]["name"] == "Поворот голови праворуч"
+    assert (
+        ch[0]["name"] == "Закрити ліву половину обличчя"
+        and ch[1]["name"] == "Поворот голови праворуч"
+    )
     assert ch[1]["performed"] is True and ch[1]["score"] == pytest.approx(0.08)
 
     for i in (0, 7, len(ser_t) - 1):
@@ -195,7 +256,9 @@ def test_review_live_recording(tmp_path):
 @pytest.mark.parametrize("with_times", [True, False])
 def test_review_imported_recording(tmp_path, with_times):
     key = os.urandom(32)
-    client, service = make_client(tmp_path, key=key)   # ConstClassifier – «навчена модель» з оцінкою 0,1
+    client, service = make_client(
+        tmp_path, key=key
+    )  # ConstClassifier – «навчена модель» з оцінкою 0,1
     root = tmp_path / "data" / "recordings"
     name, abs_times, sessions = make_imported_recording(root, key, tmp_path, with_times)
     before = tree(tmp_path / "data")
@@ -209,7 +272,9 @@ def test_review_imported_recording(tmp_path, with_times):
         if with_times:
             assert ft == pytest.approx([v - t0 for v in window], abs=1e-3)
         else:  # без frame_times – мітки часу самого файлу (i / fps), у них і задано t0
-            assert ft[0] == pytest.approx(0.0, abs=0.11) and ft[-1] == pytest.approx(rec_end(rec), abs=0.11)
+            assert ft[0] == pytest.approx(0.0, abs=0.11) and ft[-1] == pytest.approx(
+                rec_end(rec), abs=0.11
+            )
         # кадр k сеансу – саме той кадр відео, мітка якого потрапила у вікно
         for k in (0, len(ft) // 2, len(ft) - 1):
             jpeg = client.get(f"/api/review/{uid}/frame/{k}.jpg").content
@@ -220,23 +285,37 @@ def test_review_imported_recording(tmp_path, with_times):
             assert frame_gray(jpeg) == pytest.approx(gray(idx, 2), abs=0.9)
         ch = meta["challenges"]
         assert [c["performed"] for c in ch] == [True, False]
-        assert ch[0]["t_start"] == pytest.approx(1.5) and ch[0]["name"] == "Закрити рот і підборіддя"
+        assert (
+            ch[0]["t_start"] == pytest.approx(1.5) and ch[0]["name"] == "Закрити рот і підборіддя"
+        )
         d = meta["decision"]
-        assert d["source"] == "model" and d["decision"] == "bona_fide" and d["score"] == pytest.approx(0.1)
-        assert d["note"] == "оцінка поточною моделлю" and ch[0]["model_score"] == pytest.approx(0.1)
+        assert (
+            d["source"] == "model"
+            and d["decision"] == "bona_fide"
+            and d["score"] == pytest.approx(0.1)
+        )
+        assert d["note"] == "оцінка поточною моделлю" and ch[0]["model_score"] == pytest.approx(
+            0.1
+        )
         assert ch[1]["model_score"] is None
     assert tree(tmp_path / "data") == before
 
     listing = client.get("/api/recordings").json()
     rows = {r["name"]: r for r in listing["rows"]}
     assert set(rows) == {uid for uid, _, _ in sessions}
-    assert all(r["layout"] == "imported" and r["reviewable"] and r["recording"] == name for r in rows.values())
+    assert all(
+        r["layout"] == "imported" and r["reviewable"] and r["recording"] == name
+        for r in rows.values()
+    )
     assert rows[sessions[0][0]]["performed"] == 1 and rows[sessions[0][0]]["duration_s"] > 3
     assert listing["summary"]["sessions"] == 2 and listing["summary"]["attack"] == 2
     # позначка «розмічено» для сеансу імпортованого запису пишеться в його підтеку
     uid = sessions[0][0]
     assert client.post(f"/api/recordings/{uid}/review", json={"reviewed": True}).status_code == 200
-    assert read_json_encrypted(root / name / uid / "session.json.enc", key)["annotation"]["reviewed"] is True
+    assert (
+        read_json_encrypted(root / name / uid / "session.json.enc", key)["annotation"]["reviewed"]
+        is True
+    )
 
 
 def test_offline_session_without_trained_model(tmp_path):
@@ -257,7 +336,7 @@ def test_review_errors(tmp_path):
     r = client.get(f"/api/review/{name}")
     assert r.status_code == 409 and "PAD_DATASET_KEY" in r.json()["detail"]
 
-    client, _ = make_client(tmp_path, key=os.urandom(32))   # інший ключ
+    client, _ = make_client(tmp_path, key=os.urandom(32))  # інший ключ
     r = client.get(f"/api/review/{name}")
     assert r.status_code == 409 and "не розшифровано" in r.json()["detail"]
 
@@ -281,11 +360,14 @@ def test_find_sessions_layouts(tmp_path):
     refs = find_sessions(sorted(d for d in root.iterdir() if d.is_dir()))
     assert [(r.uid, r.layout) for r in refs] == [
         ("P01_bona_fide_20261026_100000", "live"),
-        ("P02_attack_20261026_110000_s01", "imported"), ("P02_attack_20261026_110000_s02", "imported")]
+        ("P02_attack_20261026_110000_s01", "imported"),
+        ("P02_attack_20261026_110000_s02", "imported"),
+    ]
     assert refs[1].recording.name == "P02_attack_20261026_110000"
 
 
 # ----- журнал інцидентів -----
+
 
 def test_incident_journal_unknown_person_with_snapshot(tmp_path):
     client, service, scene = monitor_client(tmp_path)
@@ -304,8 +386,14 @@ def test_incident_journal_unknown_person_with_snapshot(tmp_path):
     events = client.get("/api/incidents").json()
     assert sorted(e["kind"] for e in events) == ["known", "unknown"]
     unknown = next(e for e in events if e["kind"] == "unknown")
-    assert unknown["level"] == "alarm" and unknown["person_id"] is None and unknown["similarity"] < 0.5
-    assert unknown["snapshot"] is True and unknown["id"] >= 1 and unknown["time"] and unknown["date"]
+    assert (
+        unknown["level"] == "alarm"
+        and unknown["person_id"] is None
+        and unknown["similarity"] < 0.5
+    )
+    assert (
+        unknown["snapshot"] is True and unknown["id"] >= 1 and unknown["time"] and unknown["date"]
+    )
     assert next(e for e in events if e["kind"] == "known")["level"] == "info"
     assert [e["id"] for e in mon["events"]] == [e["id"] for e in events]
     r = client.get(f"/api/incidents/{unknown['id']}/snapshot.jpg")
@@ -314,7 +402,9 @@ def test_incident_journal_unknown_person_with_snapshot(tmp_path):
     assert img.shape[0] == 112
     assert client.get("/api/incidents/999/snapshot.jpg").status_code == 404
     assert tree(service.data_dir) == ["incidents.jsonl"]
-    rows = [json.loads(line) for line in service.incident_log.read_text(encoding="utf-8").splitlines()]
+    rows = [
+        json.loads(line) for line in service.incident_log.read_text(encoding="utf-8").splitlines()
+    ]
     fields = {"id", "time", "date", "kind", "level", "person_id", "similarity", "nearest"}
     assert rows == [{key: event[key] for key in fields} for event in reversed(events)]
 
@@ -339,10 +429,14 @@ def run_big_session(client, sid):
                 return s
 
 
-@pytest.mark.parametrize("score, decision, level", [(0.1, "bona_fide", "ok"), (0.9, "attack", "alarm")])
+@pytest.mark.parametrize(
+    "score, decision, level", [(0.1, "bona_fide", "ok"), (0.9, "attack", "alarm")]
+)
 def test_verification_result_in_journal_and_review(tmp_path, score, decision, level):
     client, service = make_client(tmp_path, score=score)
-    sid = client.post("/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}).json()["id"]
+    sid = client.post(
+        "/api/sessions", json={"claimed_person_id": "P01", "origin": "monitor"}
+    ).json()["id"]
     final = run_big_session(client, sid)
     assert final["decision"]["decision"] == decision
     ev = client.get("/api/incidents").json()[0]
@@ -351,9 +445,13 @@ def test_verification_result_in_journal_and_review(tmp_path, score, decision, le
     assert ev["origin"] == "monitor"
     assert client.get(f"/api/incidents/{ev['id']}/snapshot.jpg").status_code == 200
 
-    meta = strict_json(client.get(f"/api/review/{ev['review']}").text)   # кадри – у пам'яті сервера, ключ не потрібен
+    meta = strict_json(
+        client.get(f"/api/review/{ev['review']}").text
+    )  # кадри – у пам'яті сервера, ключ не потрібен
     assert meta["layout"] == "memory" and meta["claimed_identity"] == "P01"
-    assert meta["decision"]["decision"] == decision and meta["decision"]["score"] == pytest.approx(score)
+    assert meta["decision"]["decision"] == decision and meta["decision"]["score"] == pytest.approx(
+        score
+    )
     assert meta["frames"]["count"] > 20 and meta["frames"]["width"] == 640
     assert len(meta["challenges"]) == 3 and all(c["performed"] for c in meta["challenges"])
     t = meta["frames"]["t"]
@@ -368,13 +466,29 @@ def test_verification_result_in_journal_and_review(tmp_path, score, decision, le
     r = client.get(f"/api/review/{ev['review']}/frame/{len(t) - 1}.jpg")
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     assert tree(service.data_dir) == ["incidents.jsonl"]
-    fields = {"id", "time", "date", "kind", "level", "person_id", "similarity", "decision", "score",
-              "code", "origin", "reason", "attempts"}
-    assert json.loads(service.incident_log.read_text(encoding="utf-8")) == {key: ev[key] for key in fields}
+    fields = {
+        "id",
+        "time",
+        "date",
+        "kind",
+        "level",
+        "person_id",
+        "similarity",
+        "decision",
+        "score",
+        "code",
+        "origin",
+        "reason",
+        "attempts",
+    }
+    assert json.loads(service.incident_log.read_text(encoding="utf-8")) == {
+        key: ev[key] for key in fields
+    }
 
 
 def test_old_verification_frames_are_dropped(tmp_path):
     from pad.server import MEMORY_REVIEWS
+
     client, service = make_client(tmp_path)
     codes = []
     for _ in range(MEMORY_REVIEWS + 1):
@@ -383,4 +497,6 @@ def test_old_verification_frames_are_dropped(tmp_path):
     assert list(service.memory_reviews) == codes[1:]
     events = {e["code"]: e for e in client.get("/api/incidents").json()}
     assert events[codes[0]]["review"] is None and events[codes[-1]]["review"] == codes[-1]
-    assert client.get(f"/api/review/{codes[0]}").status_code == 409   # без ключа і без кадрів у пам'яті
+    assert (
+        client.get(f"/api/review/{codes[0]}").status_code == 409
+    )  # без ключа і без кадрів у пам'яті

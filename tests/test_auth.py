@@ -13,12 +13,20 @@ import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from pad.auth import (BCRYPT_COST, FAILURE_WINDOW_S, LOCKOUT_S, MAX_FAILURES, TOKEN_TTL_S, Auth, AuthError,
-                      UserStore)
+from pad.auth import (
+    BCRYPT_COST,
+    FAILURE_WINDOW_S,
+    LOCKOUT_S,
+    MAX_FAILURES,
+    TOKEN_TTL_S,
+    Auth,
+    AuthError,
+    UserStore,
+)
 from pad.server import TOKEN_COOKIE, PadService, create_app
 from pad.session import SessionManager
 from pad.verifier import ChallengeVerifier
-from test_server import JPEG, FakePipeline, frame_message
+from test_server import PHOTO, FakePipeline, frame_message
 from test_session import Actor, ConstClassifier
 
 ADMIN, OPERATOR, PASSWORD = "admin@example.com", "operator@example.com", "Correct-horse-1"
@@ -57,10 +65,13 @@ def make_app(tmp_path, auth):
 
 
 def login(client, email=ADMIN, password=PASSWORD, remember=False):
-    return client.post("/api/auth/login", json={"email": email, "password": password, "remember": remember})
+    return client.post(
+        "/api/auth/login", json={"email": email, "password": password, "remember": remember}
+    )
 
 
 # ----- облікові записи -----
+
 
 def test_password_is_stored_as_bcrypt_hash(tmp_path):
     store = UserStore(tmp_path / "users.json")
@@ -106,6 +117,7 @@ def test_last_active_admin_cannot_be_blocked_or_demoted(auth):
 
 # ----- токени -----
 
+
 def test_token_lifetime_is_24_hours(auth, clock):
     token, _, exp = auth.login(ADMIN, PASSWORD)
     claims = jwt.decode(token, SECRET, algorithms=["HS256"])
@@ -119,11 +131,16 @@ def test_token_lifetime_is_24_hours(auth, clock):
 
 
 def test_forged_and_foreign_tokens_are_rejected(auth, clock):
-    forged = jwt.encode({"sub": ADMIN, "role": "admin", "exp": int(clock.t) + 60, "jti": "x"}, "x" * 40,
-                        algorithm="HS256")
+    forged = jwt.encode(
+        {"sub": ADMIN, "role": "admin", "exp": int(clock.t) + 60, "jti": "x"},
+        "x" * 40,
+        algorithm="HS256",
+    )
     with pytest.raises(AuthError):
         auth.decode(forged)
-    unsigned = jwt.encode({"sub": ADMIN, "exp": int(clock.t) + 60, "jti": "x"}, None, algorithm="none")
+    unsigned = jwt.encode(
+        {"sub": ADMIN, "exp": int(clock.t) + 60, "jti": "x"}, None, algorithm="none"
+    )
     with pytest.raises(AuthError):
         auth.decode(unsigned)
 
@@ -139,13 +156,14 @@ def test_role_comes_from_store_not_from_token(auth):
 
 # ----- обмеження спроб входу -----
 
+
 def test_lockout_after_five_failures(auth, clock):
     for _ in range(MAX_FAILURES):
         with pytest.raises(AuthError) as exc:
             auth.login(ADMIN, "wrong-password")
         assert exc.value.status == 401
     with pytest.raises(AuthError) as exc:
-        auth.login(ADMIN, PASSWORD)            # навіть правильний пароль
+        auth.login(ADMIN, PASSWORD)  # навіть правильний пароль
     assert exc.value.status == 429
     clock.t += LOCKOUT_S + 1
     assert auth.login(ADMIN, PASSWORD)[1].email == ADMIN
@@ -172,9 +190,10 @@ def test_unknown_email_gives_same_error(auth):
 
 # ----- REST API -----
 
+
 def test_api_requires_login(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
-    assert client.get("/").status_code == 200                   # сторінка з формою входу
+    assert client.get("/").status_code == 200  # сторінка з формою входу
     assert client.get("/static/app.js").status_code == 200
     for path in ("/api/config", "/api/persons", "/api/incidents", "/api/auth/me", "/api/users"):
         assert client.get(path).status_code == 401, path
@@ -184,11 +203,16 @@ def test_login_sets_httponly_cookie(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     r = login(client)
     assert r.status_code == 200
-    assert r.json()["user"] == {"email": ADMIN, "role": "admin", "role_text": "адміністратор", "active": True,
-                                "created": r.json()["user"]["created"]}
+    assert r.json()["user"] == {
+        "email": ADMIN,
+        "role": "admin",
+        "role_text": "адміністратор",
+        "active": True,
+        "created": r.json()["user"]["created"],
+    }
     cookie = r.headers["set-cookie"]
     assert TOKEN_COOKIE in cookie and "HttpOnly" in cookie and "SameSite=strict" in cookie
-    assert "Max-Age" not in cookie                              # без «запам'ятати» – до закриття браузера
+    assert "Max-Age" not in cookie  # без «запам'ятати» – до закриття браузера
     assert client.get("/api/auth/me").json()["user"]["email"] == ADMIN
     assert client.get("/api/config").status_code == 200
     assert f"Max-Age={TOKEN_TTL_S}" in login(client, remember=True).headers["set-cookie"]
@@ -199,7 +223,9 @@ def test_bearer_token_for_api_clients(tmp_path, auth):
     token = login(client).json()["token"]
     client.cookies.clear()
     assert client.get("/api/persons").status_code == 401
-    assert client.get("/api/persons", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    assert (
+        client.get("/api/persons", headers={"Authorization": f"Bearer {token}"}).status_code == 200
+    )
 
 
 def test_wrong_password_is_rejected(tmp_path, auth):
@@ -213,7 +239,9 @@ def test_logout_revokes_token(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     token = login(client).json()["token"]
     assert client.post("/api/auth/logout").status_code == 200
-    assert client.get("/api/config", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert (
+        client.get("/api/config", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    )
 
 
 def test_operator_cannot_change_data(tmp_path, auth):
@@ -222,7 +250,9 @@ def test_operator_cannot_change_data(tmp_path, auth):
     assert client.get("/api/persons").status_code == 200
     assert client.get("/api/settings").status_code == 200
     denied = [
-        client.post("/api/participants/P01/image", content=JPEG, headers={"Content-Type": "image/jpeg"}),
+        client.post(
+            "/api/participants/P01/image", content=PHOTO, headers={"Content-Type": "image/jpeg"}
+        ),
         client.delete("/api/persons/P01"),
         client.put("/api/settings", json={"pad_threshold": 0.9}),
         client.get("/api/users"),
@@ -233,11 +263,14 @@ def test_operator_cannot_change_data(tmp_path, auth):
     ]
     assert [r.status_code for r in denied] == [403] * len(denied)
     assert service.manager.settings.threshold != 0.9
-    created = client.post("/api/sessions", json={"claimed_person_id": "P01", "operator_id": "хтось інший"})
+    created = client.post(
+        "/api/sessions", json={"claimed_person_id": "P01", "operator_id": "хтось інший"}
+    )
     assert created.status_code == 200
     # оператора в журналі сеансу визначає вхід до системи, а не тіло запиту
     assert service.sessions[created.json()["id"]].session.operator_id == OPERATOR
-    # записи набору даних (розшифровані кадри) оператору недоступні навіть за відомим ідентифікатором
+    # записи набору даних (розшифровані кадри) оператору недоступні навіть
+    # за відомим ідентифікатором
     uid = "P01_attack_20261026_065332_s01"
     assert client.get(f"/api/review/{uid}").status_code == 403
     assert client.get(f"/api/review/{uid}/frame/0.jpg").status_code == 403
@@ -248,7 +281,9 @@ def test_researcher_sees_only_research_subsystem(tmp_path, auth):
     auth.store.create(researcher, PASSWORD, "researcher")
     client, service = make_app(tmp_path, auth)
     assert login(client, researcher).json()["user"]["role_text"] == "дослідник"
-    assert client.get("/api/recordings").status_code != 403   # без ключа набору даних – 409, але не відмова в правах
+    assert (
+        client.get("/api/recordings").status_code != 403
+    )  # без ключа набору даних – 409, але не відмова в правах
     assert client.get("/api/config").status_code == 200
     denied = [
         client.get("/api/persons"),
@@ -259,7 +294,7 @@ def test_researcher_sees_only_research_subsystem(tmp_path, auth):
         client.get("/api/participants"),
         client.get("/api/users"),
         client.get("/api/audit"),
-        client.post("/api/sessions", json={"claimed_person_id": "P01"}),   # верифікація
+        client.post("/api/sessions", json={"claimed_person_id": "P01"}),  # верифікація
     ]
     assert [r.status_code for r in denied] == [403] * len(denied)
     with client.websocket_connect("/ws/stream") as ws:
@@ -270,18 +305,42 @@ def test_researcher_sees_only_research_subsystem(tmp_path, auth):
 def test_admin_manages_users_and_actions_are_audited(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     login(client)
-    r = client.post("/api/users", json={"email": "new@example.com", "password": PASSWORD, "role": "operator"})
+    r = client.post(
+        "/api/users", json={"email": "new@example.com", "password": PASSWORD, "role": "operator"}
+    )
     assert r.status_code == 200
-    assert client.post("/api/users", json={"email": "new@example.com", "password": PASSWORD}).status_code == 409
-    assert client.patch("/api/users/new@example.com", json={"role": "admin"}).json()["role"] == "admin"
-    assert client.patch("/api/users/new@example.com", json={"active": False}).json()["active"] is False
+    assert (
+        client.post(
+            "/api/users", json={"email": "new@example.com", "password": PASSWORD}
+        ).status_code
+        == 409
+    )
+    assert (
+        client.patch("/api/users/new@example.com", json={"role": "admin"}).json()["role"]
+        == "admin"
+    )
+    assert (
+        client.patch("/api/users/new@example.com", json={"active": False}).json()["active"]
+        is False
+    )
     assert client.put("/api/settings", json={"pad_threshold": 0.42}).status_code == 200
-    assert client.post("/api/participants/P07/image", content=JPEG,
-                       headers={"Content-Type": "image/jpeg"}).status_code == 200
+    assert (
+        client.post(
+            "/api/participants/P07/image", content=PHOTO, headers={"Content-Type": "image/jpeg"}
+        ).status_code
+        == 200
+    )
     assert client.delete("/api/persons/P07").status_code == 200
     log = client.get("/api/audit").json()
     actions = [e["action"] for e in reversed(log)]
-    assert actions == ["user.create", "user.update", "user.update", "settings.update", "person.add", "person.delete"]
+    assert actions == [
+        "user.create",
+        "user.update",
+        "user.update",
+        "settings.update",
+        "person.add",
+        "person.delete",
+    ]
     assert all(e["user"] == ADMIN and e["time"] for e in log)
     assert log[2]["changes"]["pad_threshold"][1] == 0.42
     assert not any("password_hash" in json.dumps(e) for e in log)
@@ -293,7 +352,9 @@ def test_blocked_user_is_logged_out_immediately(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     token = login(client, OPERATOR).json()["token"]
     auth.store.update(OPERATOR, active=False)
-    assert client.get("/api/config", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    assert (
+        client.get("/api/config", headers={"Authorization": f"Bearer {token}"}).status_code == 401
+    )
     assert login(client, OPERATOR).status_code == 403
 
 
@@ -306,6 +367,7 @@ def test_login_through_api_is_rate_limited(tmp_path, auth):
 
 # ----- WebSocket -----
 
+
 def test_websocket_requires_login(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     with pytest.raises(WebSocketDisconnect) as exc:
@@ -317,7 +379,9 @@ def test_websocket_requires_login(tmp_path, auth):
 def test_websocket_closes_after_logout(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     token = login(client).json()["token"]
-    with client.websocket_connect("/ws/stream", headers={"Authorization": f"Bearer {token}"}) as ws:
+    with client.websocket_connect(
+        "/ws/stream", headers={"Authorization": f"Bearer {token}"}
+    ) as ws:
         ws.send_bytes(frame_message(0.0))
         assert json.loads(ws.receive_text())["type"] == "frame"
         auth.logout(token)
@@ -352,6 +416,6 @@ def test_password_needs_uppercase_and_digit(tmp_path):
 def test_admin_cannot_block_own_account(tmp_path, auth):
     client, _ = make_app(tmp_path, auth)
     login(client)
-    auth.store.update(OPERATOR, role="admin")                  # інший адміністратор є
+    auth.store.update(OPERATOR, role="admin")  # інший адміністратор є
     assert client.patch(f"/api/users/{ADMIN}", json={"active": False}).status_code == 409
     assert auth.store.get(ADMIN).active

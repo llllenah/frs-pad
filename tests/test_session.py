@@ -59,7 +59,9 @@ class Actor:
                     hand = synthetic_hand((face[1, 0] + d * fw, face[1, 1]), 0.5 * fw, 0.8 * fw)
                     s = 0.85
         emb = embedding_with_similarity(self.identity, s, self.rng)
-        return FrameData(t=t, embedding=emb, det_score=0.99, face=face, hand=hand, size=(1280, 720))
+        return FrameData(
+            t=t, embedding=emb, det_score=0.99, face=face, hand=hand, size=(1280, 720)
+        )
 
 
 def run(manager, actor, max_s=70.0):
@@ -167,8 +169,15 @@ def test_dataset_rows_from_recorded_session(tmp_path):
     from pad.dataset import read_csv, rows_from_recording, write_csv
 
     s = run(SessionManager(ConstClassifier(0.1)), Actor())
-    rec = {"metadata": {"participant": "P01", "presentation_type": "attack", "swap_tool": "deep_live_cam"},
-           "settings": PadSettings().to_dict(), "decision": json.loads(s.decision.to_json())}
+    rec = {
+        "metadata": {
+            "participant": "P01",
+            "presentation_type": "attack",
+            "swap_tool": "deep_live_cam",
+        },
+        "settings": PadSettings().to_dict(),
+        "decision": json.loads(s.decision.to_json()),
+    }
     path = tmp_path / "P01_attack" / "session.json"
     path.parent.mkdir()
     path.write_text(json.dumps(rec), encoding="utf-8")
@@ -177,6 +186,8 @@ def test_dataset_rows_from_recorded_session(tmp_path):
     assert all(r["label"] == 1 and r["pai_species"] == "deep_live_cam" for r in rows)
     for r, ch in zip(rows, s.challenges):
         assert r["challenge_type"] == ch.type
-        assert r["s_ref_during_min"] == pytest.approx(float(ch.features.as_dict()["s_ref_during_min"]), abs=1e-3)
+        assert r["s_ref_during_min"] == pytest.approx(
+            float(ch.features.as_dict()["s_ref_during_min"]), abs=1e-3
+        )
     write_csv(rows, tmp_path / "f.csv")
     assert len(read_csv(tmp_path / "f.csv")) == 3

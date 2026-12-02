@@ -1,0 +1,2328 @@
+{
+ "env": {
+  "measured_at": "2026-12-01T17:33:13",
+  "cpu": "Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz",
+  "logical_cpus": 8,
+  "ram_gib": 7.8,
+  "os": "Windows-11-10.0.26300-SP0",
+  "power": "мережа",
+  "python": "3.12.10",
+  "onnxruntime": "1.31.0",
+  "onnxruntime_providers": [
+   "AzureExecutionProvider",
+   "CPUExecutionProvider"
+  ],
+  "opencv": "4.11.0",
+  "mediapipe": "0.10.21",
+  "numpy": "1.26.4",
+  "fastapi": "0.143.3",
+  "httpx": "0.28.1",
+  "uvicorn": "0.54.0",
+  "gpu_used": false,
+  "cpu_load_percent_before": 31
+ },
+ "definition": {
+  "duration_protocol_s": "від початку вікна фіксації еталона (reference[0] анотації) до кінця вікна «після» останнього виклику (t_end + after_s), коли формується рішення",
+  "duration_live_estimate_s": "reference_s + Σ(min(performed_at + hold_s, t_start + duration_s) − t_start) + n·after_s за налаштуваннями configs/pad.yaml; лише для сеансів, у яких виконано всі виклики; повтори не моделюються",
+  "not_performed": "виклик, для якого правило виконання (Challenge.is_performed) не спрацювало у вікні виклику запису (поле performed у session.json)"
+ },
+ "source": "data/recordings/*/annotation.json.enc і *_sNN/session.json.enc (розшифровано в пам'яті)",
+ "live_settings": {
+  "reference_s": 1.0,
+  "hold_s": 0.5,
+  "after_s": 1.5,
+  "duration_s": 5.0,
+  "challenge_count": 3,
+  "session_timeout_s": 20.0
+ },
+ "all": {
+  "sessions": 68,
+  "duration_protocol_s": {
+   "n": 68,
+   "mean": 15.070588235294117,
+   "sd": 0.037774758726420686,
+   "median": 15.067,
+   "p95": 15.118849999999998,
+   "min": 15.018,
+   "max": 15.216999999999999
+  },
+  "duration_live_estimate_s": {
+   "n": 26,
+   "mean": 12.138000000000002,
+   "sd": 1.080459679951083,
+   "median": 12.1735,
+   "p95": 13.52975,
+   "min": 10.620000000000033,
+   "max": 14.492000000000019
+  },
+  "sessions_all_performed": 26,
+  "sessions_with_not_performed": 42,
+  "challenges_total": 204,
+  "challenges_not_performed": 55,
+  "not_performed_share": 0.2696078431372549,
+  "challenges_total_without_hand_swipe": 158,
+  "not_performed_without_hand_swipe": 25,
+  "not_performed_share_without_hand_swipe": 0.15822784810126583,
+  "reaction_s": {
+   "n": 149,
+   "mean": 1.8176644295302016,
+   "sd": 0.49291916735963626,
+   "median": 1.7149999999999963,
+   "p95": 2.850200000000001,
+   "min": 0.9800000000000182,
+   "max": 3.0150000000000006
+  },
+  "by_type": {
+   "cover_right": {
+    "total": 30,
+    "not_performed": 3
+   },
+   "cover_mouth": {
+    "total": 46,
+    "not_performed": 5
+   },
+   "hand_swipe": {
+    "total": 46,
+    "not_performed": 30
+   },
+   "cover_left": {
+    "total": 38,
+    "not_performed": 16
+   },
+   "turn_head": {
+    "total": 44,
+    "not_performed": 1
+   }
+  }
+ },
+ "bona_fide": {
+  "sessions": 34,
+  "duration_protocol_s": {
+   "n": 34,
+   "mean": 15.070588235294117,
+   "sd": 0.038059855289664386,
+   "median": 15.067,
+   "p95": 15.11015,
+   "min": 15.018,
+   "max": 15.216999999999999
+  },
+  "duration_live_estimate_s": {
+   "n": 14,
+   "mean": 12.060500000000001,
+   "sd": 0.9938319584006406,
+   "median": 12.1735,
+   "p95": 13.380899999999999,
+   "min": 10.620000000000033,
+   "max": 13.481000000000002
+  },
+  "sessions_all_performed": 14,
+  "sessions_with_not_performed": 20,
+  "challenges_total": 102,
+  "challenges_not_performed": 25,
+  "not_performed_share": 0.24509803921568626,
+  "challenges_total_without_hand_swipe": 79,
+  "not_performed_without_hand_swipe": 10,
+  "not_performed_share_without_hand_swipe": 0.12658227848101267,
+  "reaction_s": {
+   "n": 77,
+   "mean": 1.808129870129871,
+   "sd": 0.48293770303952055,
+   "median": 1.6920000000000002,
+   "p95": 2.7626000000000013,
+   "min": 0.9800000000000182,
+   "max": 2.9839999999999947
+  },
+  "by_type": {
+   "cover_right": {
+    "total": 15,
+    "not_performed": 2
+   },
+   "cover_mouth": {
+    "total": 23,
+    "not_performed": 2
+   },
+   "hand_swipe": {
+    "total": 23,
+    "not_performed": 15
+   },
+   "cover_left": {
+    "total": 19,
+    "not_performed": 6
+   },
+   "turn_head": {
+    "total": 22,
+    "not_performed": 0
+   }
+  }
+ },
+ "attack": {
+  "sessions": 34,
+  "duration_protocol_s": {
+   "n": 34,
+   "mean": 15.070588235294117,
+   "sd": 0.038059855289664386,
+   "median": 15.067,
+   "p95": 15.11015,
+   "min": 15.018,
+   "max": 15.216999999999999
+  },
+  "duration_live_estimate_s": {
+   "n": 12,
+   "mean": 12.228416666666668,
+   "sd": 1.2121548399691389,
+   "median": 12.186999999999994,
+   "p95": 13.971700000000007,
+   "min": 10.652000000000015,
+   "max": 14.492000000000019
+  },
+  "sessions_all_performed": 12,
+  "sessions_with_not_performed": 22,
+  "challenges_total": 102,
+  "challenges_not_performed": 30,
+  "not_performed_share": 0.29411764705882354,
+  "challenges_total_without_hand_swipe": 79,
+  "not_performed_without_hand_swipe": 15,
+  "not_performed_share_without_hand_swipe": 0.189873417721519,
+  "reaction_s": {
+   "n": 72,
+   "mean": 1.827861111111111,
+   "sd": 0.5065706381385527,
+   "median": 1.7315000000000067,
+   "p95": 2.843000000000002,
+   "min": 1.0120000000000005,
+   "max": 3.0150000000000006
+  },
+  "by_type": {
+   "cover_right": {
+    "total": 15,
+    "not_performed": 1
+   },
+   "cover_mouth": {
+    "total": 23,
+    "not_performed": 3
+   },
+   "hand_swipe": {
+    "total": 23,
+    "not_performed": 15
+   },
+   "cover_left": {
+    "total": 19,
+    "not_performed": 10
+   },
+   "turn_head": {
+    "total": 22,
+    "not_performed": 1
+   }
+  }
+ },
+ "sessions": [
+  {
+   "session": "P01_attack_20261026_065332_s01",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.01,
+    3.015,
+    3.017
+   ],
+   "duration_protocol_s": 15.052,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.2029999999999994
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.8230000000000004
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s02",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5139999999999993,
+   "challenge_s": [
+    3.001,
+    3.0,
+    3.003
+   ],
+   "duration_protocol_s": 15.05,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.631999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s03",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.014,
+    3.003,
+    3.015
+   ],
+   "duration_protocol_s": 15.128999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.75
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7149999999999963
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s04",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5109999999999957,
+   "challenge_s": [
+    3.002,
+    3.003,
+    3.0
+   ],
+   "duration_protocol_s": 15.030999999999992,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.7439999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s05",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5160000000000053,
+   "challenge_s": [
+    3.003,
+    3.012,
+    3.004
+   ],
+   "duration_protocol_s": 15.037000000000006,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.833999999999989
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.219999999999999
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s06",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5150000000000006,
+   "challenge_s": [
+    3.0,
+    3.0,
+    3.014
+   ],
+   "duration_protocol_s": 15.031999999999996,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.5959999999999894
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.3500000000000085
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s07",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5009999999999906,
+   "challenge_s": [
+    3.017,
+    3.001,
+    3.001
+   ],
+   "duration_protocol_s": 15.051999999999992,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.304000000000002
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.5210000000000008
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065332_s08",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "low",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.0,
+    3.013,
+    3.0
+   ],
+   "duration_protocol_s": 15.018,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.005999999999972
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2220000000000084
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s01",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5039999999999996,
+   "challenge_s": [
+    3.008,
+    3.012,
+    3.001
+   ],
+   "duration_protocol_s": 15.041999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.4789999999999992
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.291999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s02",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5150000000000006,
+   "challenge_s": [
+    3.003,
+    3.002,
+    3.013
+   ],
+   "duration_protocol_s": 15.049,
+   "duration_live_estimate_s": 11.550000000000004,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2759999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.644000000000002
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.6300000000000026
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s03",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5009999999999977,
+   "challenge_s": [
+    3.01,
+    3.003,
+    3.001
+   ],
+   "duration_protocol_s": 15.018999999999998,
+   "duration_live_estimate_s": 12.047999999999995,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3419999999999987
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.7759999999999962
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.9299999999999997
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s04",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.0,
+    3.0,
+    3.002
+   ],
+   "duration_protocol_s": 15.018,
+   "duration_live_estimate_s": 12.325999999999993,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.7579999999999956
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.2010000000000076
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3669999999999902
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s05",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5139999999999958,
+   "challenge_s": [
+    3.001,
+    3.001,
+    3.007
+   ],
+   "duration_protocol_s": 15.034000000000006,
+   "duration_live_estimate_s": 11.537000000000006,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.338000000000008
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.6259999999999906
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.5730000000000075
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s06",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5139999999999958,
+   "challenge_s": [
+    3.017,
+    3.001,
+    3.014
+   ],
+   "duration_protocol_s": 15.063000000000002,
+   "duration_live_estimate_s": 10.792999999999992,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.1839999999999975
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.3850000000000051
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2239999999999895
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s07",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5030000000000001,
+   "challenge_s": [
+    3.015,
+    3.016,
+    3.002
+   ],
+   "duration_protocol_s": 15.070000000000007,
+   "duration_live_estimate_s": 10.870000000000005,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.4210000000000065
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.0799999999999983
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3689999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_attack_20261026_065552_s08",
+   "participant": "P01",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5050000000000097,
+   "challenge_s": [
+    3.004,
+    3.014,
+    3.002
+   ],
+   "duration_protocol_s": 15.058000000000007,
+   "duration_live_estimate_s": 10.652000000000015,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.1189999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.521000000000015
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.0120000000000005
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s01",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.01,
+    3.015,
+    3.017
+   ],
+   "duration_protocol_s": 15.052,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.2029999999999994
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.6920000000000002
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s02",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5139999999999993,
+   "challenge_s": [
+    3.001,
+    3.0,
+    3.003
+   ],
+   "duration_protocol_s": 15.05,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.128999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.4329999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s03",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.014,
+    3.003,
+    3.015
+   ],
+   "duration_protocol_s": 15.128999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.483000000000004
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7149999999999963
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s04",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5109999999999957,
+   "challenge_s": [
+    3.002,
+    3.003,
+    3.0
+   ],
+   "duration_protocol_s": 15.030999999999992,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.9470000000000027
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.334000000000003
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s05",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5160000000000053,
+   "challenge_s": [
+    3.003,
+    3.012,
+    3.004
+   ],
+   "duration_protocol_s": 15.037000000000006,
+   "duration_live_estimate_s": 13.326999999999998,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.5690000000000026
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.6700000000000017
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.087999999999994
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s06",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5150000000000006,
+   "challenge_s": [
+    3.0,
+    3.0,
+    3.014
+   ],
+   "duration_protocol_s": 15.031999999999996,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.5959999999999894
+    },
+    {
+     "type": "cover_right",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s07",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5009999999999906,
+   "challenge_s": [
+    3.017,
+    3.001,
+    3.001
+   ],
+   "duration_protocol_s": 15.051999999999992,
+   "duration_live_estimate_s": 12.26400000000001,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.4390000000000072
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.304000000000002
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.5210000000000008
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064259_s08",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "low",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.0,
+    3.013,
+    3.0
+   ],
+   "duration_protocol_s": 15.018,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.6049999999999898
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2220000000000084
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s01",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5039999999999996,
+   "challenge_s": [
+    3.008,
+    3.012,
+    3.001
+   ],
+   "duration_protocol_s": 15.041999999999998,
+   "duration_live_estimate_s": 11.329999999999998,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.5150000000000006
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.5549999999999997
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.259999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s02",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5150000000000006,
+   "challenge_s": [
+    3.003,
+    3.002,
+    3.013
+   ],
+   "duration_protocol_s": 15.049,
+   "duration_live_estimate_s": 11.414000000000001,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2759999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.6080000000000005
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.5300000000000011
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s03",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5009999999999977,
+   "challenge_s": [
+    3.01,
+    3.003,
+    3.001
+   ],
+   "duration_protocol_s": 15.018999999999998,
+   "duration_live_estimate_s": 12.082999999999991,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3419999999999987
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.7759999999999962
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.9649999999999963
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s04",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.0,
+    3.0,
+    3.002
+   ],
+   "duration_protocol_s": 15.018,
+   "duration_live_estimate_s": 12.361999999999995,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.7579999999999956
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.237000000000009
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3669999999999902
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s05",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5139999999999958,
+   "challenge_s": [
+    3.001,
+    3.001,
+    3.007
+   ],
+   "duration_protocol_s": 15.034000000000006,
+   "duration_live_estimate_s": 11.443999999999988,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.304000000000002
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.5279999999999916
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.6119999999999948
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s06",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5139999999999958,
+   "challenge_s": [
+    3.017,
+    3.001,
+    3.014
+   ],
+   "duration_protocol_s": 15.063000000000002,
+   "duration_live_estimate_s": 10.756,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.1839999999999975
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.3850000000000051
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.1869999999999976
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s07",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5030000000000001,
+   "challenge_s": [
+    3.015,
+    3.016,
+    3.002
+   ],
+   "duration_protocol_s": 15.070000000000007,
+   "duration_live_estimate_s": 10.90100000000001,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.4890000000000043
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.0430000000000064
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.3689999999999998
+    }
+   ]
+  },
+  {
+   "session": "P01_bona_fide_20261026_064533_s08",
+   "participant": "P01",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5050000000000097,
+   "challenge_s": [
+    3.004,
+    3.014,
+    3.002
+   ],
+   "duration_protocol_s": 15.058000000000007,
+   "duration_live_estimate_s": 10.620000000000033,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.1189999999999998
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.521000000000015
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 0.9800000000000182
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s01",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.083000000000002,
+   "duration_live_estimate_s": 13.546,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.653999999999999
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.5279999999999987
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.3640000000000008
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s02",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.501999999999999,
+   "challenge_s": [
+    3.015,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.083000000000002,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.9959999999999987
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2149999999999963
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s03",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.517000000000003,
+   "challenge_s": [
+    3.016,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.100000000000001,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.4129999999999967
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7469999999999999
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s04",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.0
+   ],
+   "duration_protocol_s": 15.049999999999997,
+   "duration_live_estimate_s": 13.084000000000003,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.4650000000000034
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.867999999999995
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7510000000000048
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s05",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P02_attack_20261026_065805_s06",
+   "participant": "P02",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999911,
+   "challenge_s": [
+    3.017,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.099000000000004,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.057000000000002
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.6149999999999949
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s01",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.083000000000002,
+   "duration_live_estimate_s": 13.481000000000002,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.653999999999999
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.4959999999999987
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.331000000000003
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s02",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.501999999999999,
+   "challenge_s": [
+    3.015,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.083000000000002,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.965
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.2469999999999999
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s03",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.517000000000003,
+   "challenge_s": [
+    3.016,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.100000000000001,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.3530000000000015
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7469999999999999
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s04",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.0
+   ],
+   "duration_protocol_s": 15.049999999999997,
+   "duration_live_estimate_s": 13.052999999999997,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.4650000000000034
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 1.867999999999995
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7199999999999989
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s05",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.6329999999999956
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P02_bona_fide_20261026_064746_s06",
+   "participant": "P02",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999911,
+   "challenge_s": [
+    3.017,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.099000000000004,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.9930000000000092
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.6149999999999949
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s01",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.016
+   ],
+   "duration_protocol_s": 15.066,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.735000000000001
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.4189999999999987
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s02",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5160000000000018,
+   "challenge_s": [
+    3.0,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.3640000000000008
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s03",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.017,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.098999999999997,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.9650000000000034
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s04",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.017
+   ],
+   "duration_protocol_s": 15.067,
+   "duration_live_estimate_s": 12.575999999999993,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.237000000000002
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.4480000000000004
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.8909999999999911
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s05",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999911,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7290000000000134
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.7069999999999936
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_attack_20261026_070028_s06",
+   "participant": "P03",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.0,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.3190000000000026
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.4980000000000047
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s01",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.016
+   ],
+   "duration_protocol_s": 15.066,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.735000000000001
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.4189999999999987
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s02",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5160000000000018,
+   "challenge_s": [
+    3.0,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.3640000000000008
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_mouth",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s03",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.017,
+    3.016,
+    3.016
+   ],
+   "duration_protocol_s": 15.098999999999997,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 2.3980000000000032
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s04",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.017
+   ],
+   "duration_protocol_s": 15.067,
+   "duration_live_estimate_s": 12.575999999999993,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.237000000000002
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.4480000000000004
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.8909999999999911
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s05",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999911,
+   "challenge_s": [
+    3.017,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.7290000000000134
+    },
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.6430000000000007
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s06",
+   "participant": "P03",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.0,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.9750000000000085
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 2.186000000000007
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s01",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5169999999999995,
+   "challenge_s": [
+    3.001,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.216999999999999,
+   "duration_live_estimate_s": 13.267,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.903999999999999
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.734
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.6290000000000013
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s02",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5169999999999995,
+   "challenge_s": [
+    3.016,
+    3.0,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.8760000000000012
+    },
+    {
+     "type": "cover_mouth",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s03",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.016,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.2390000000000043
+    },
+    {
+     "type": "cover_right",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s04",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.017
+   ],
+   "duration_protocol_s": 15.067,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.955999999999996
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.9309999999999974
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s05",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 3.0150000000000006
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.3780000000000001
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P04_attack_20261026_070234_s06",
+   "participant": "P04",
+   "class": "attack",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": 14.492000000000019,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.091000000000008
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.585000000000008
+    },
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.8160000000000025
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s01",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5169999999999995,
+   "challenge_s": [
+    3.001,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.216999999999999,
+   "duration_live_estimate_s": 13.236,
+   "challenges": [
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.873
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 1.734
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.6290000000000013
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s02",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5169999999999995,
+   "challenge_s": [
+    3.016,
+    3.0,
+    3.016
+   ],
+   "duration_protocol_s": 15.082999999999998,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "hand_swipe",
+     "performed": true,
+     "reaction_s": 2.907
+    },
+    {
+     "type": "cover_mouth",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s03",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5159999999999982,
+   "challenge_s": [
+    3.016,
+    3.016,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.2079999999999984
+    },
+    {
+     "type": "cover_right",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_left",
+     "performed": true,
+     "reaction_s": 2.0379999999999967
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s04",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.5,
+   "challenge_s": [
+    3.017,
+    3.0,
+    3.017
+   ],
+   "duration_protocol_s": 15.067,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 1.9249999999999972
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 1.9309999999999974
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s05",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.9839999999999947
+    },
+    {
+     "type": "turn_head",
+     "performed": true,
+     "reaction_s": 1.3780000000000001
+    },
+    {
+     "type": "cover_left",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  },
+  {
+   "session": "P04_bona_fide_20261026_065209_s06",
+   "participant": "P04",
+   "class": "bona_fide",
+   "lighting": "normal",
+   "reference_s": 1.516999999999996,
+   "challenge_s": [
+    3.016,
+    3.017,
+    3.017
+   ],
+   "duration_protocol_s": 15.099999999999994,
+   "duration_live_estimate_s": null,
+   "challenges": [
+    {
+     "type": "cover_mouth",
+     "performed": true,
+     "reaction_s": 2.062000000000012
+    },
+    {
+     "type": "cover_right",
+     "performed": true,
+     "reaction_s": 2.585000000000008
+    },
+    {
+     "type": "hand_swipe",
+     "performed": false,
+     "reaction_s": null
+    }
+   ]
+  }
+ ]
+}

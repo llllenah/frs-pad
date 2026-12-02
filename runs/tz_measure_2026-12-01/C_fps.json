@@ -1,0 +1,241 @@
+{
+ "env": {
+  "measured_at": "2026-12-01T17:48:55",
+  "cpu": "Intel(R) Core(TM) i5-8265U CPU @ 1.60GHz",
+  "logical_cpus": 8,
+  "ram_gib": 7.8,
+  "os": "Windows-11-10.0.26300-SP0",
+  "power": "мережа",
+  "python": "3.12.10",
+  "onnxruntime": "1.31.0",
+  "onnxruntime_providers": [
+   "AzureExecutionProvider",
+   "CPUExecutionProvider"
+  ],
+  "opencv": "4.11.0",
+  "mediapipe": "0.10.21",
+  "numpy": "1.26.4",
+  "fastapi": "0.143.3",
+  "httpx": "0.28.1",
+  "uvicorn": "0.54.0",
+  "gpu_used": false,
+  "cpu_load_percent_before": 9
+ },
+ "cpu_during_all": {
+  "cpu_busy_all_processes_percent": 22.9,
+  "cpu_this_process_percent": 17.3,
+  "wall_s": 338.3
+ },
+ "input": "записи учасника P03 (автор, справжнє подання), 1280×720, MJPG, розшифровано в пам'яті",
+ "sessions": [
+  {
+   "session": "P03_bona_fide_20261026_064958_s01",
+   "decision": "failed",
+   "reason": "not_performed",
+   "frames": 397,
+   "wall_s": 18.825941300019622,
+   "resized_to_720p": false,
+   "server_decision": "failed"
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s02",
+   "decision": "failed",
+   "reason": "not_performed",
+   "frames": 266,
+   "wall_s": 12.250273499987088,
+   "resized_to_720p": false,
+   "server_decision": "failed"
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s03",
+   "decision": "failed",
+   "reason": "not_performed",
+   "frames": 266,
+   "wall_s": 13.465893300017342,
+   "resized_to_720p": false,
+   "server_decision": "failed"
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s04",
+   "decision": "bona_fide",
+   "reason": null,
+   "frames": 441,
+   "wall_s": 23.197811100049876,
+   "resized_to_720p": false,
+   "server_decision": "bona_fide"
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s05",
+   "decision": "failed",
+   "reason": "not_performed",
+   "frames": 397,
+   "wall_s": 18.091129099950194,
+   "resized_to_720p": false,
+   "server_decision": "failed"
+  },
+  {
+   "session": "P03_bona_fide_20261026_064958_s06",
+   "decision": "failed",
+   "reason": "not_performed",
+   "frames": 267,
+   "wall_s": 11.644459399976768,
+   "resized_to_720p": false,
+   "server_decision": "failed"
+  }
+ ],
+ "frames_module": 2034,
+ "frames_baseline": 2034,
+ "frames_server": 2034,
+ "cpu_during": {
+  "module": {
+   "cpu_busy_all_processes_percent": 23.6,
+   "cpu_this_process_percent": 18.1,
+   "wall_s": 97.5
+  },
+  "baseline": {
+   "cpu_busy_all_processes_percent": 23.9,
+   "cpu_this_process_percent": 17.6,
+   "wall_s": 106.3
+  },
+  "server": {
+   "cpu_busy_all_processes_percent": 22.5,
+   "cpu_this_process_percent": 17.3,
+   "wall_s": 115.5
+  }
+ },
+ "module": {
+  "description": "FramePipeline.process (MTCNN, Face Mesh, Hands під час викликів з кистю, MobileFaceNet INT8) + SessionManager.on_frame; як RunStats у pad/app.py",
+  "fps": 23.412142428788364,
+  "fps_with_video_decode": 21.26159264077305,
+  "frame_ms": {
+   "n": 2034,
+   "mean": 42.71287871418235,
+   "sd": 11.191595297275917,
+   "median": 36.99749993393198,
+   "p95": 66.09789003268816,
+   "min": 30.571899958886206,
+   "max": 91.46689996123314
+  },
+  "decode_ms": {
+   "n": 2034,
+   "mean": 4.32028652868447,
+   "sd": 0.4815720144962449,
+   "median": 4.265349998604506,
+   "p95": 5.206045019440352,
+   "min": 3.5261999582871795,
+   "max": 7.1702999994158745
+  },
+  "stages_ms": {
+   "detect_ms": {
+    "n": 2034,
+    "mean": 23.647803737096957,
+    "sd": 2.475389743101219,
+    "median": 23.27344991499558,
+    "p95": 27.763369953026995,
+    "min": 18.35979998577386,
+    "max": 42.32359991874546
+   },
+   "landmarks_ms": {
+    "n": 2034,
+    "mean": 14.01373028485956,
+    "sd": 9.744250785936371,
+    "median": 8.313999976962805,
+    "p95": 33.11351998127065,
+    "min": 6.717100040987134,
+    "max": 51.40920006670058
+   },
+   "embed_ms": {
+    "n": 2034,
+    "mean": 4.477019764992592,
+    "sd": 0.2984457104080256,
+    "median": 4.406649968586862,
+    "p95": 5.038710025837645,
+    "min": 0.00600004568696022,
+    "max": 6.198100047186017
+   },
+   "session_ms": {
+    "n": 2034,
+    "mean": 0.5743249272332401,
+    "sd": 1.622191748106431,
+    "median": 0.061700004152953625,
+    "p95": 5.598175019258633,
+    "min": 0.01009996049106121,
+    "max": 9.410099941305816
+   }
+  },
+  "pad_overhead_ms": {
+   "n": 2034,
+   "mean": 14.5880552120928,
+   "sd": 10.806305640975829,
+   "median": 8.430749992839992,
+   "p95": 38.14003992010839,
+   "min": 6.7856000969186425,
+   "max": 60.02990005072206
+  },
+  "pad_overhead_definition": "landmarks_ms (MediaPipe Face Mesh + Hands) + SessionManager.on_frame, як pad_ms у server.py і pad_overhead_ms у pad/app.py",
+  "hands_frames_share": 0.4773844641101278,
+  "pad_overhead_ms_hands_frames": {
+   "n": 971,
+   "mean": 21.376793207452046,
+   "sd": 12.476279485204866,
+   "median": 23.690000060014427,
+   "p95": 43.62804995616898,
+   "min": 7.000299985520542,
+   "max": 60.02990005072206
+  },
+  "pad_overhead_ms_no_hands_frames": {
+   "n": 1063,
+   "mean": 8.386865566284873,
+   "sd": 0.8627201519649241,
+   "median": 8.141300058923662,
+   "p95": 10.013059910852462,
+   "min": 6.7856000969186425,
+   "max": 13.740800088271499
+  }
+ },
+ "baseline_without_pad": {
+  "description": "ті самі кадри: лише детекція MTCNN і ембединг (landmarks=False, без SessionManager)",
+  "fps": 35.517046930119726,
+  "frame_ms": {
+   "n": 2034,
+   "mean": 28.15549395104592,
+   "sd": 2.8172396890157203,
+   "median": 27.64594997279346,
+   "p95": 33.77867999952286,
+   "min": 22.351199993863702,
+   "max": 43.69119997136295
+  }
+ },
+ "pad_added_ms_by_difference": 14.557384763136433,
+ "server_handler": {
+  "description": "PadService.process_frame + json.dumps відповіді: imdecode JPEG 0,9, конвеєр, SessionManager, кадри для перегляду, підписи облич; без мережі і браузера",
+  "fps": 20.159183013844853,
+  "handler_ms": {
+   "n": 2034,
+   "mean": 49.6051848585939,
+   "sd": 11.806238723750662,
+   "median": 44.02505001053214,
+   "p95": 73.39334501302801,
+   "min": 35.90809996239841,
+   "max": 169.05999998562038
+  },
+  "pad_ms": {
+   "n": 2034,
+   "mean": 14.417453294001966,
+   "sd": 10.676498465441236,
+   "median": 8.4,
+   "p95": 37.9,
+   "min": 6.8,
+   "max": 64.8
+  },
+  "jpeg_kb": {
+   "n": 2034,
+   "mean": 75.72881425915683,
+   "sd": 4.409517619554149,
+   "median": 74.24072265625,
+   "p95": 87.71630859375,
+   "min": 69.5390625,
+   "max": 92.3525390625
+  }
+ }
+}

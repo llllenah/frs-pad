@@ -13,8 +13,9 @@ def test_incident_journal_survives_restart_without_media(tmp_path):
     alarm = service._event("pad", "P01", None, decision="attack", review="memory-only")
     assert client.get(f"/api/incidents/{event['id']}/snapshot.jpg").status_code == 200
 
-    restarted = PadService(service.pipeline, service.manager, service.data_dir,
-                           monitoring={"max_events": 2})
+    restarted = PadService(
+        service.pipeline, service.manager, service.data_dir, monitoring={"max_events": 2}
+    )
     reader = TestClient(create_app(restarted))
     restored = reader.get("/api/incidents").json()
     assert [row["id"] for row in restored] == [alarm["id"], event["id"] + 1]
@@ -27,7 +28,9 @@ def test_incident_journal_survives_restart_without_media(tmp_path):
 
     lines = (service.data_dir / "incidents.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 4
-    assert all("snapshot" not in json.loads(line) and "review" not in json.loads(line) for line in lines)
+    assert all(
+        "snapshot" not in json.loads(line) and "review" not in json.loads(line) for line in lines
+    )
     assert "synthetic-jpeg" not in "".join(lines)
 
 
